@@ -5,6 +5,7 @@ description = "Multi-agent engine to query structured data in natural language"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "pydantic>=2.9",
     "typer>=0.29.2",
 ]
 
@@ -27,6 +28,7 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "S", "N"]
 
 [tool.mypy]
 strict = true
+plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
 
 [tool.pytest.ini_options]
