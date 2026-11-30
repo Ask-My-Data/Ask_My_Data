@@ -36,6 +36,7 @@ Add a dependency: `uv add <package>` (or `uv add --dev <package>` for a developm
 ```
 src/askmydata/
 ├── harness/      Agentic loop, sessions, tool registry, traces
+├── llm/          Provider-agnostic LLM interface, Gemini HTTP adapter, scripted mock
 ├── agents/       Supervisor, Discovery, SQL Analyst, Validator
 ├── connectors/   Common interface, PostgreSQL, CSV/DuckDB
 ├── sql/          SQL validation and read-only policy
