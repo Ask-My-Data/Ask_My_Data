@@ -89,6 +89,7 @@ def test_session_state_round_trip() -> None:
         messages=MESSAGES,
         iterations=3,
         llm_calls=3,
+        tool_calls=2,
         usage=TokenUsage(input_tokens=100, output_tokens=20),
         stop_reason="final_answer",
     )

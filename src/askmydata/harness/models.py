@@ -223,5 +223,6 @@ class SessionState(BaseModel):
     messages: list[Message] = Field(default_factory=list)
     iterations: int = Field(default=0, ge=0)
     llm_calls: int = Field(default=0, ge=0)
+    tool_calls: int = Field(default=0, ge=0)
     usage: TokenUsage = Field(default_factory=TokenUsage)
     stop_reason: StopReason | None = None
