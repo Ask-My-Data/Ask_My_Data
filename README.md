@@ -49,4 +49,5 @@ src/askmydata/
 ├── cli/          Command-line interface (Typer)
 └── web/          Web interface (templates and static files)
 tests/            Unit, integration and end-to-end tests
+docs/adr/         Architecture decision records
 ```
