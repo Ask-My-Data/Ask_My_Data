@@ -22,6 +22,7 @@ from askmydata.llm.base import LLMError, LLMResponse, ToolSpec
 API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 PROVIDER = "gemini"
+FINISHED_STATUSES = ("completed", "requires_action")
 
 
 class GeminiAdapter:
@@ -32,6 +33,10 @@ class GeminiAdapter:
         client: httpx.AsyncClient | None = None,
         timeout: float = 60.0,
     ) -> None:
+        # httpx includes invalid header values in its errors, which would expose the key.
+        api_key = api_key.strip()
+        if not api_key or not api_key.isascii() or not api_key.isprintable():
+            raise LLMError("The Gemini API key is empty or contains invalid characters")
         self._api_key = api_key
         self.model = model
         self._client = client or httpx.AsyncClient(timeout=timeout)
@@ -52,7 +57,7 @@ class GeminiAdapter:
                 API_URL, json=body, headers={"x-goog-api-key": self._api_key}
             )
         except httpx.HTTPError as error:
-            raise LLMError(f"Gemini request failed: {error}") from error
+            raise LLMError(f"Gemini request failed: {type(error).__name__}") from error
         if response.status_code != httpx.codes.OK:
             raise LLMError(
                 f"Gemini returned HTTP {response.status_code}: {error_message(response)}"
@@ -137,6 +142,9 @@ def declare_tool(tool: ToolSpec) -> dict[str, Any]:
 
 
 def parse_response(data: dict[str, Any], model: str) -> LLMResponse:
+    status = data["status"]
+    if status not in FINISHED_STATUSES:
+        raise LLMError(f"Gemini did not finish its reply (status: {status})")
     steps = data["steps"]
     texts: list[str] = []
     tool_calls: list[ToolCall] = []
@@ -149,8 +157,8 @@ def parse_response(data: dict[str, Any], model: str) -> LLMResponse:
             )
     content = "".join(texts)
     if not content and not tool_calls:
-        raise LLMError(f"Gemini returned no text and no tool call (status: {data.get('status')})")
-    usage = data.get("usage", {})
+        raise LLMError(f"Gemini returned no text and no tool call (status: {status})")
+    usage = data["usage"]
     return LLMResponse(
         message=AssistantMessage(
             content=content or None,
@@ -158,9 +166,8 @@ def parse_response(data: dict[str, Any], model: str) -> LLMResponse:
             provider_data=ProviderData(provider=PROVIDER, data={"steps": steps}),
         ),
         usage=TokenUsage(
-            input_tokens=usage.get("total_input_tokens", 0),
-            output_tokens=usage.get("total_output_tokens", 0)
-            + usage.get("total_thought_tokens", 0),
+            input_tokens=usage["total_input_tokens"],
+            output_tokens=usage["total_output_tokens"] + usage.get("total_thought_tokens", 0),
         ),
         model=data.get("model") or model,
     )
