@@ -15,6 +15,8 @@ from askmydata.harness.models import (
     ToolMessage,
     UserMessage,
 )
+from askmydata.llm import LLMError, LLMResponse
+from askmydata.llm.mock import MockAdapter
 
 ANSWER = AssistantMessage(content="There were 1532 orders.")
 
@@ -32,8 +34,13 @@ def observations(state: SessionState) -> list[Observation]:
     return [m.observation for m in state.messages if isinstance(m, ToolMessage)]
 
 
+def scripted(*replies: AssistantMessage) -> MockAdapter:
+    usage = TokenUsage(input_tokens=10, output_tokens=2)
+    return MockAdapter([LLMResponse(message=r, usage=usage, model="mock") for r in replies])
+
+
 class ScriptedLoop(AgentLoop):
-    """The real loop, with scripted model replies and fake tools."""
+    """The real loop and LLM adapter interface, with a mock model and fake tools."""
 
     def __init__(
         self,
@@ -41,15 +48,15 @@ class ScriptedLoop(AgentLoop):
         limits: LoopLimits | None = None,
         failing_calls: Sequence[str] = (),
     ) -> None:
-        super().__init__("test_agent", limits)
-        self.replies = list(replies)
+        self.model = scripted(*replies)
+        super().__init__("test_agent", self.model, limits)
         self.failing_calls = failing_calls
-        self.seen: list[list[Message]] = []  # messages sent to the model on each turn
         self.executed: list[str] = []
 
-    async def _call_model(self, messages: Sequence[Message]) -> tuple[AssistantMessage, TokenUsage]:
-        self.seen.append(list(messages))
-        return self.replies[len(self.seen) - 1], TokenUsage(input_tokens=10, output_tokens=2)
+    @property
+    def seen(self) -> list[list[Message]]:
+        """Messages sent to the model on each turn."""
+        return [messages for messages, _ in self.model.calls]
 
     async def _run_tool(self, call: ToolCall) -> Observation:
         self.executed.append(call.id)
@@ -156,28 +163,30 @@ def test_tool_error_is_sent_back_to_the_model() -> None:
 
 
 def test_unexpected_exception_is_recorded_and_raised() -> None:
-    class BrokenModelLoop(AgentLoop):
-        async def _call_model(
-            self, messages: Sequence[Message]
-        ) -> tuple[AssistantMessage, TokenUsage]:
-            raise ConnectionError("network down")
-
     state = new_state()
 
-    with pytest.raises(ConnectionError, match="network down"):
-        asyncio.run(BrokenModelLoop("test_agent").run(state))
+    with pytest.raises(LLMError, match="no scripted response left"):
+        asyncio.run(AgentLoop("test_agent", scripted()).run(state))
 
     assert state.stop_reason == "error"
     assert (state.iterations, state.llm_calls) == (1, 1)
 
 
-def test_placeholders_fail_until_components_are_available() -> None:
-    loop = AgentLoop("test_agent")
+def test_model_is_called_through_the_llm_adapter() -> None:
+    model = scripted(ANSWER)
+    loop, state = AgentLoop("test_agent", model), new_state()
+
+    assert asyncio.run(loop.run(state)) == "final_answer"
+
+    assert model.calls == [([UserMessage(content="How many orders?")], [])]
+    assert state.usage == TokenUsage(input_tokens=10, output_tokens=2)
+
+
+def test_tool_placeholder_fails_until_the_registry_is_available() -> None:
+    loop = AgentLoop("test_agent", scripted())
 
     assert loop.agent == "test_agent"
 
-    with pytest.raises(NotImplementedError, match="#6"):
-        asyncio.run(loop._call_model([]))
     with pytest.raises(NotImplementedError, match="#7"):
         asyncio.run(loop._run_tool(ToolCall(id="c1", name="run_sql")))
 

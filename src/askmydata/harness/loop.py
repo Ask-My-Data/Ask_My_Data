@@ -1,7 +1,7 @@
 """Agentic loop: call the model, run the requested tools, send the results back, repeat.
 
-The LLM adapter (#6), tool registry (#7) and event log (#10) are not available yet.
-Each `TODO(#n)` marks where one of them will be called.
+The model is called through an LLM adapter (#6). The tool registry (#7) and event log (#10)
+are not available yet; each `TODO(#n)` marks where one of them will be called.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from askmydata.harness.models import (
     ToolCall,
     ToolMessage,
 )
+from askmydata.llm import LLMAdapter
 
 
 class LoopLimits(Record):
@@ -36,9 +37,10 @@ class LoopLimits(Record):
 class AgentLoop:
     """Runs one agent until it gives a final answer or reaches a limit."""
 
-    def __init__(self, agent: str, limits: LoopLimits | None = None) -> None:
-        # TODO(#6, #7, #10): also receive the LLM adapter, tool registry and event log.
+    def __init__(self, agent: str, llm: LLMAdapter, limits: LoopLimits | None = None) -> None:
+        # TODO(#7, #10): also receive the tool registry and event log.
         self.agent = agent  # identifies the agent in the trace
+        self.llm = llm
         self.limits = limits or LoopLimits()
 
     async def run(self, state: SessionState) -> StopReason:
@@ -68,7 +70,6 @@ class AgentLoop:
 
             # 1. Ask the model what to do next.
             # TODO(#9): make the messages fit in the context window here.
-            # TODO(#6): the LLM adapter will be called here, with the messages and tool definitions.
             state.llm_calls += 1
             reply, usage = await self._call_model(state.messages)
             # TODO(#10): record LLMCallPayload (model, usage, duration) here.
@@ -104,11 +105,12 @@ class AgentLoop:
 
         return "max_iterations"
 
-    # --- Placeholders, overridden in tests until the real components are available ---
-
     async def _call_model(self, messages: Sequence[Message]) -> tuple[AssistantMessage, TokenUsage]:
-        """TODO(#6): replace with the LLM adapter."""
-        raise NotImplementedError("the LLM adapter is not available yet (#6)")
+        # TODO(#7): also send the tool definitions from the registry.
+        response = await self.llm.complete(messages)
+        return response.message, response.usage
+
+    # --- Placeholder, overridden in tests until the tool registry is available ---
 
     async def _run_tool(self, call: ToolCall) -> Observation:
         """TODO(#7): replace with the tool registry."""
