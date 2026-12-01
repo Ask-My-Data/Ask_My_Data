@@ -46,7 +46,9 @@ src/askmydata/
 ├── rag/          Indexing and retrieval (schemas and business documentation)
 ├── api/          FastAPI backend shared by the CLI and the Web app
 ├── cli/          Command-line interface (Typer)
-└── web/          Web interface (templates and static files)
+├── web/          Web interface (templates and static files)
+└── datasets/     Generator of the synthetic demo datasets
+data/             Generated datasets (CSV and PostgreSQL schema)
 tests/            Unit, integration and end-to-end tests
 docs/adr/         Architecture decision records
 ```

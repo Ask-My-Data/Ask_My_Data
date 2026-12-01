@@ -1,0 +1,27 @@
+product_id,name,category,unit_price
+1,Wireless headphones,Electronics,89.9
+2,Bluetooth speaker,Electronics,59.9
+3,USB-C charger,Electronics,24.9
+4,Smartwatch,Electronics,199.0
+5,E-reader,Electronics,129.0
+6,Webcam,Electronics,69.9
+7,Coffee maker,Home,79.9
+8,Desk lamp,Home,34.9
+9,Throw blanket,Home,39.9
+10,Scented candle,Home,14.9
+11,Kitchen knife set,Home,64.9
+12,Storage boxes,Home,19.9
+13,Data analysis handbook,Books,39.0
+14,Cooking for beginners,Books,24.0
+15,Travel guide Europe,Books,29.0
+16,Science fiction novel,Books,16.0
+17,Gardening basics,Books,21.0
+18,Yoga mat,Sports,29.9
+19,Running shoes,Sports,109.0
+20,Water bottle,Sports,17.9
+21,Resistance bands,Sports,22.9
+22,Cycling helmet,Sports,74.9
+23,Face cream,Beauty,32.0
+24,Shampoo,Beauty,9.9
+25,Perfume,Beauty,85.0
+26,Hand soap,Beauty,6.5

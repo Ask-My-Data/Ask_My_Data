@@ -1,0 +1,9 @@
+department_id,name,location,annual_budget
+1,Engineering,Paris,4200000.0
+2,Sales,Lyon,2100000.0
+3,Marketing,Paris,1300000.0
+4,Finance,Paris,900000.0
+5,Human Resources,Lyon,600000.0
+6,Customer Support,Lille,1000000.0
+7,Operations,Marseille,1500000.0
+8,Legal,Paris,500000.0

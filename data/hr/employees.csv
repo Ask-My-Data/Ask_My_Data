@@ -1,0 +1,301 @@
+employee_id,first_name,last_name,department_id,manager_id,job_title,contract,hire_date,termination_date,salary
+1,Ines,Lambert,,,Chief Executive Officer,full_time,2015-12-05,,160000.0
+2,Jules,Robert,1,1,Head of Engineering,full_time,2015-05-09,,104492.13
+3,Ines,Garcia,2,1,Head of Sales,full_time,2018-03-05,,89527.32
+4,Victor,Garcia,3,1,Head of Marketing,full_time,2016-08-24,,99620.62
+5,Camille,David,4,1,Head of Finance,full_time,2016-11-22,,93628.76
+6,Maxime,Michel,5,1,Head of Human Resources,full_time,2015-01-24,2015-08-02,109885.0
+7,Maxime,David,6,1,Head of Customer Support,full_time,2018-07-26,,94053.71
+8,Manon,Bonnet,7,1,Head of Operations,full_time,2016-12-01,,108740.89
+9,Emma,Dupont,8,1,Head of Legal,full_time,2017-10-03,2019-06-16,87002.56
+10,Eva,Garcia,1,2,Senior Software Engineer,full_time,2024-10-08,,76372.46
+11,Zoe,Bertrand,5,6,Recruiter,full_time,2024-04-12,,39835.07
+12,Maxime,Simon,2,3,Account Executive Intern,intern,2021-12-18,,1200.0
+13,Gabriel,Richard,4,5,Financial Analyst,part_time,2015-05-17,,25404.77
+14,Manon,Dubois,7,8,Logistics Coordinator,full_time,2024-06-26,,30189.51
+15,Theo,Morel,1,2,Data Engineer,full_time,2022-12-29,,58892.94
+16,Chloe,Robert,3,4,Content Manager,full_time,2020-09-25,,42992.54
+17,Lucas,Martin,2,3,Account Executive,full_time,2021-08-18,,44719.14
+18,Antoine,Dubois,6,7,Support Specialist,part_time,2024-05-04,,22445.26
+19,Ines,Lefebvre,6,7,Support Specialist,full_time,2019-04-08,,32061.89
+20,Laura,Dubois,1,2,Software Engineer Intern,intern,2017-03-22,2022-05-25,1200.0
+21,Adam,Robert,7,8,Warehouse Supervisor,full_time,2021-11-18,,39767.06
+22,Zoe,Garcia,7,8,Operations Analyst,full_time,2018-06-14,,48228.16
+23,Zoe,Thomas,3,4,Brand Manager,full_time,2023-12-09,,55109.03
+24,Alice,Bonnet,1,2,Software Engineer,full_time,2017-11-29,,55508.13
+25,Theo,Roux,2,3,Sales Manager Intern,intern,2018-02-21,,1200.0
+26,Camille,Lambert,6,7,Support Specialist,full_time,2023-11-30,,33180.74
+27,Antoine,Richard,4,5,Controller,part_time,2022-07-03,,35675.09
+28,Adam,Andre,1,2,Software Engineer,full_time,2024-07-26,,46904.37
+29,Adam,Lefebvre,6,7,Support Team Lead,full_time,2018-08-08,,41820.45
+30,Gabriel,Dupont,6,7,Support Team Lead Intern,intern,2020-05-21,,1200.0
+31,Nathan,Robert,2,3,Sales Assistant,full_time,2024-10-26,,28758.01
+32,Julie,Andre,1,2,Data Engineer,full_time,2018-11-27,,54476.32
+33,Antoine,Fournier,3,4,Marketing Specialist,full_time,2024-08-15,,47951.37
+34,Clara,Bertrand,1,2,Software Engineer,part_time,2021-02-02,,33064.95
+35,Clara,Fournier,2,3,Sales Manager,full_time,2018-11-15,,57546.1
+36,Eva,Thomas,2,3,Sales Manager,full_time,2025-04-24,,68063.0
+37,Samuel,Thomas,5,6,HR Specialist,full_time,2019-09-22,,41209.52
+38,Clara,Girard,1,2,Data Engineer,full_time,2024-08-29,2025-03-03,49487.58
+39,Hugo,Morel,1,2,Data Engineer Intern,intern,2015-06-10,2020-10-09,1200.0
+40,Manon,Bonnet,6,7,Support Team Lead,full_time,2022-05-01,,43595.08
+41,Clara,Andre,3,4,Content Manager,full_time,2017-09-27,,42535.65
+42,Jules,Michel,6,7,Support Specialist,full_time,2025-03-04,,35908.75
+43,Camille,Girard,1,2,Data Engineer,full_time,2023-08-07,,65627.26
+44,Emma,Garcia,2,3,Sales Manager,full_time,2022-07-15,,61926.14
+45,Lina,Andre,1,2,Software Engineer,full_time,2015-05-17,,46496.14
+46,Maxime,Mercier,1,2,Data Engineer,full_time,2021-01-29,,56021.76
+47,Lea,Bernard,6,7,Support Specialist,full_time,2015-04-12,,39115.69
+48,Arthur,Bonnet,6,7,Support Specialist,full_time,2018-12-18,,30865.18
+49,Victor,David,2,3,Account Executive,full_time,2025-06-18,,45361.04
+50,Lucas,Bonnet,2,3,Sales Manager,full_time,2019-03-28,,61103.58
+51,Maxime,Richard,3,4,Content Manager Intern,intern,2025-09-27,,1200.0
+52,Samuel,Bonnet,6,7,Support Specialist,full_time,2021-10-18,,39939.48
+53,Antoine,Robert,5,6,HR Specialist,full_time,2020-11-04,,32958.01
+54,Arthur,David,1,2,Senior Software Engineer,full_time,2016-02-10,,53882.01
+55,Hugo,Roux,1,2,Senior Software Engineer,full_time,2016-10-05,,74650.77
+56,Clara,Robert,2,3,Sales Manager Intern,intern,2017-11-16,2023-03-30,1200.0
+57,Arthur,Richard,5,6,Recruiter,full_time,2018-02-01,,38585.02
+58,Eva,David,7,8,Operations Analyst,full_time,2020-11-03,,42326.9
+59,Hugo,Thomas,4,5,Controller,full_time,2015-05-05,,69273.33
+60,Arthur,Lefebvre,2,3,Sales Manager,full_time,2018-03-31,,61619.77
+61,Clara,Bonnet,7,8,Warehouse Supervisor Intern,intern,2022-10-11,2025-08-03,1200.0
+62,Alice,Morel,2,3,Sales Assistant,part_time,2021-03-27,,19927.11
+63,Manon,Bonnet,2,3,Account Executive,full_time,2020-07-24,,48021.74
+64,Sarah,Bertrand,5,6,HR Specialist,full_time,2025-10-06,,40025.09
+65,Hugo,Lambert,1,2,Senior Software Engineer,full_time,2019-02-17,,71342.17
+66,Theo,Moreau,1,2,Senior Software Engineer,full_time,2023-06-23,,67501.09
+67,Chloe,Fournier,1,2,Data Engineer,full_time,2017-10-24,,47813.83
+68,Manon,Richard,1,2,Software Engineer,full_time,2024-09-28,,52562.11
+69,Lucas,Mercier,1,2,Senior Software Engineer,full_time,2018-03-12,,69886.77
+70,Gabriel,Richard,1,2,Software Engineer Intern,intern,2024-05-15,,1200.0
+71,Sarah,Morel,7,8,Logistics Coordinator,full_time,2024-08-11,,32814.75
+72,Ines,Mercier,3,4,Content Manager,full_time,2016-04-15,,43248.74
+73,Antoine,David,2,3,Sales Assistant,full_time,2023-07-12,,28991.31
+74,Louis,Bonnet,1,2,Senior Software Engineer,full_time,2023-12-29,,60562.09
+75,Lea,Mercier,1,2,Software Engineer,full_time,2023-01-23,2024-06-09,50475.98
+76,Lea,Dupont,3,4,Content Manager,full_time,2023-12-09,,42612.19
+77,Paul,Vincent,8,9,Legal Counsel,part_time,2017-10-27,2023-02-23,38080.24
+78,Zoe,Girard,2,3,Sales Manager,full_time,2018-10-08,,70719.12
+79,Paul,Fournier,2,3,Account Executive,full_time,2024-11-25,,47163.01
+80,Maxime,Michel,1,2,Software Engineer,full_time,2022-10-15,,59463.81
+81,Hugo,Garcia,6,7,Support Specialist,full_time,2016-02-13,,34119.82
+82,Lina,David,1,2,Software Engineer,full_time,2023-06-03,,55292.87
+83,Victor,Dubois,6,7,Support Team Lead,full_time,2021-12-11,2024-03-17,45708.8
+84,Jules,Durand,2,3,Sales Assistant,full_time,2021-12-27,,30493.6
+85,Eva,Andre,4,5,Controller,full_time,2015-09-03,,52637.34
+86,Hugo,David,1,2,Senior Software Engineer Intern,intern,2024-10-25,,1200.0
+87,Julie,David,7,8,Warehouse Supervisor,full_time,2021-06-30,,40633.75
+88,Eva,Girard,2,3,Account Executive,full_time,2015-04-01,,47736.58
+89,Victor,Lefebvre,7,8,Warehouse Supervisor,part_time,2019-05-22,,26720.87
+90,Theo,Girard,7,8,Logistics Coordinator,full_time,2024-03-03,,36961.28
+91,Lina,Bertrand,1,2,Data Engineer,full_time,2017-11-27,,52036.96
+92,Clara,Lefebvre,3,4,Marketing Specialist,part_time,2017-12-19,,24747.83
+93,Arthur,Fournier,1,2,Data Engineer,full_time,2023-07-02,,56698.46
+94,Gabriel,Lefebvre,2,3,Sales Assistant,full_time,2019-02-04,,30721.58
+95,Lucas,Garcia,2,3,Sales Manager,full_time,2021-03-02,,56418.55
+96,Sarah,Dupont,1,2,Software Engineer,full_time,2019-04-18,,47724.98
+97,Zoe,Thomas,1,2,Data Engineer,full_time,2019-01-08,,51261.54
+98,Theo,Lambert,2,3,Sales Manager,full_time,2020-01-12,,60451.14
+99,Eva,Petit,3,4,Marketing Specialist Intern,intern,2023-09-15,,1200.0
+100,Louis,Mercier,1,2,Data Engineer,full_time,2020-07-15,,59931.93
+101,Manon,Robert,7,8,Operations Analyst,part_time,2024-12-06,2025-12-11,30415.12
+102,Ines,Petit,2,3,Sales Manager,full_time,2025-09-09,,56554.11
+103,Lucas,David,1,2,Senior Software Engineer,full_time,2022-07-04,,68997.7
+104,Yanis,Fournier,1,2,Senior Software Engineer,full_time,2024-05-27,,54239.2
+105,Samuel,Fournier,3,4,Content Manager,full_time,2021-02-24,,41672.15
+106,Louis,Bertrand,1,2,Senior Software Engineer,part_time,2022-08-29,2025-05-05,35224.64
+107,Maxime,Dupont,3,4,Brand Manager Intern,intern,2024-02-10,2024-12-18,1200.0
+108,Ines,Moreau,2,3,Account Executive Intern,intern,2019-03-04,2025-05-09,1200.0
+109,Ines,Roux,6,7,Support Team Lead,full_time,2020-12-10,2025-01-21,44148.74
+110,Lina,Martin,3,4,Brand Manager,full_time,2024-02-17,2025-07-10,54150.74
+111,Ines,Robert,7,8,Warehouse Supervisor,full_time,2021-04-16,2025-05-04,38885.45
+112,Gabriel,Durand,1,2,Software Engineer,part_time,2023-01-24,,30846.55
+113,Victor,Dupont,5,6,HR Specialist,full_time,2024-08-24,,39350.48
+114,Adam,Leroy,6,7,Support Specialist,part_time,2024-07-08,,19781.87
+115,Victor,Dupont,4,5,Controller,full_time,2021-01-13,,59693.86
+116,Theo,Robert,3,4,Content Manager,full_time,2017-07-23,,43220.29
+117,Nora,Lefebvre,1,2,Data Engineer,part_time,2017-04-20,,40120.59
+118,Eva,Bertrand,3,4,Brand Manager,full_time,2020-10-20,,57038.4
+119,Sarah,Fournier,1,2,Software Engineer,full_time,2021-07-11,,48262.59
+120,Nathan,Dubois,6,7,Support Specialist,full_time,2021-08-06,2023-11-23,34080.58
+121,Alice,Andre,2,3,Account Executive,full_time,2018-07-16,2025-04-09,40672.21
+122,Antoine,Girard,4,5,Accountant,part_time,2015-01-22,,27544.45
+123,Manon,Mercier,5,6,HR Business Partner,full_time,2024-11-12,,55068.17
+124,Nathan,Fournier,3,4,Content Manager,full_time,2022-10-18,,43638.63
+125,Adam,Durand,1,2,Software Engineer Intern,intern,2024-07-07,,1200.0
+126,Samuel,David,1,2,Software Engineer,part_time,2025-05-10,,32664.1
+127,Camille,Bernard,3,4,Marketing Specialist,full_time,2019-07-16,,41628.12
+128,Samuel,Dubois,1,2,Software Engineer Intern,intern,2022-09-16,,1200.0
+129,Emma,Michel,6,7,Support Specialist,full_time,2023-03-23,2025-08-18,34160.91
+130,Antoine,Dubois,2,3,Account Executive,part_time,2019-01-07,,24256.26
+131,Lea,Andre,1,2,Data Engineer,full_time,2017-11-25,2018-09-07,55046.25
+132,Eva,Petit,1,2,Senior Software Engineer,full_time,2023-08-02,,63650.6
+133,Julie,Garcia,6,7,Support Agent,full_time,2023-01-14,,24790.3
+134,Lea,Moreau,2,3,Sales Assistant,full_time,2023-08-31,,33063.25
+135,Adam,Laurent,1,2,Senior Software Engineer,full_time,2021-07-26,2025-09-18,67784.59
+136,Zoe,Dupont,2,3,Sales Assistant,full_time,2015-10-31,2022-01-26,32810.02
+137,Hugo,Garcia,7,8,Warehouse Supervisor,full_time,2015-05-01,,44311.21
+138,Arthur,Lefebvre,1,2,Senior Software Engineer,full_time,2019-06-02,,74483.73
+139,Paul,Lefebvre,7,8,Logistics Coordinator,full_time,2022-09-08,,33603.73
+140,Eva,Mercier,2,3,Account Executive,full_time,2020-06-26,,46805.21
+141,Antoine,Michel,5,6,HR Specialist,full_time,2019-09-11,,37506.92
+142,Adam,Michel,4,5,Controller,full_time,2019-11-13,,63181.21
+143,Louis,Mercier,5,6,HR Business Partner,full_time,2016-04-22,,55209.25
+144,Antoine,Richard,3,4,Content Manager,full_time,2024-09-21,,45962.92
+145,Nora,Martin,1,2,Data Engineer,full_time,2022-10-07,,62770.98
+146,Julie,Thomas,4,5,Accountant,full_time,2023-08-08,2024-10-24,39534.71
+147,Louis,Dubois,1,2,Software Engineer,full_time,2025-04-22,,45415.66
+148,Chloe,Lambert,2,3,Sales Manager,full_time,2025-08-07,,63000.28
+149,Manon,Girard,4,5,Accountant,part_time,2023-08-16,2025-07-14,26969.12
+150,Manon,Laurent,1,2,Software Engineer,full_time,2015-09-19,,64851.64
+151,Arthur,Durand,2,3,Sales Assistant Intern,intern,2023-05-03,,1200.0
+152,Gabriel,Leroy,1,2,Software Engineer,full_time,2020-05-31,,46487.0
+153,Lea,Leroy,6,7,Support Team Lead,part_time,2020-09-07,,24109.64
+154,Adam,Martin,6,7,Support Team Lead,full_time,2023-08-29,,37398.48
+155,Yanis,Thomas,3,4,Content Manager,full_time,2017-12-25,2018-09-23,47294.18
+156,Hugo,Mercier,3,4,Content Manager,full_time,2019-11-09,,47823.23
+157,Nora,Dubois,7,8,Logistics Coordinator,full_time,2022-07-08,,30296.22
+158,Hugo,Durand,5,6,HR Specialist,full_time,2024-10-31,,40079.16
+159,Hugo,Michel,7,8,Logistics Coordinator,full_time,2021-04-10,2022-05-01,38184.78
+160,Gabriel,Michel,6,7,Support Team Lead,part_time,2024-08-21,,25456.89
+161,Jules,Leroy,2,3,Sales Assistant,full_time,2022-12-28,2024-02-22,30598.55
+162,Victor,Dubois,6,7,Support Team Lead,full_time,2015-12-27,,43742.81
+163,Gabriel,Morel,2,3,Sales Assistant,full_time,2015-02-17,2025-06-06,32284.06
+164,Victor,Dubois,1,2,Software Engineer,full_time,2018-07-12,,51559.1
+165,Lina,Moreau,2,3,Account Executive,full_time,2025-06-22,,45721.61
+166,Theo,Garcia,2,3,Account Executive,full_time,2022-10-29,2025-06-29,49431.57
+167,Julie,Morel,5,6,HR Specialist,full_time,2020-08-19,,39674.12
+168,Emma,Bonnet,2,3,Sales Assistant,full_time,2021-10-16,,33509.46
+169,Paul,Petit,4,5,Controller,full_time,2015-01-01,,64582.33
+170,Alice,Leroy,1,2,Senior Software Engineer,full_time,2023-11-26,,75355.91
+171,Theo,Michel,5,6,HR Business Partner,full_time,2018-07-21,,55844.52
+172,Julie,Mercier,5,6,HR Specialist Intern,intern,2016-06-11,,1200.0
+173,Zoe,Martin,2,3,Sales Manager,full_time,2023-09-16,,67748.17
+174,Yanis,Leroy,1,2,Senior Software Engineer,full_time,2025-05-10,,65040.01
+175,Julie,Mercier,1,2,Data Engineer Intern,intern,2020-05-10,,1200.0
+176,Jules,Michel,6,7,Support Agent,full_time,2021-05-24,2021-10-17,27360.28
+177,Nora,Bernard,2,3,Sales Assistant,full_time,2024-06-05,,35143.84
+178,Nora,Bertrand,1,2,Data Engineer,full_time,2016-07-25,,52449.61
+179,Lea,Simon,6,7,Support Team Lead,full_time,2023-06-05,,44451.72
+180,Adam,Robert,1,2,Software Engineer,full_time,2015-09-27,,54820.66
+181,Antoine,Laurent,2,3,Sales Assistant,full_time,2017-11-14,,34215.32
+182,Lucas,Thomas,1,2,Software Engineer,part_time,2020-08-13,,25866.74
+183,Antoine,Roux,2,3,Account Executive,full_time,2025-10-25,,42119.27
+184,Theo,Lambert,2,3,Sales Assistant,full_time,2023-08-15,2025-10-21,26834.37
+185,Emma,Simon,1,2,Senior Software Engineer,full_time,2016-06-12,,74734.15
+186,Sarah,Bernard,3,4,Brand Manager,full_time,2022-04-03,,57476.27
+187,Nathan,Garcia,4,5,Accountant,full_time,2018-05-10,2019-05-23,48643.52
+188,Paul,Leroy,6,7,Support Team Lead,full_time,2023-12-23,,40975.94
+189,Lucas,Mercier,6,7,Support Team Lead,full_time,2025-11-23,,35766.4
+190,Antoine,David,2,3,Sales Manager,part_time,2018-07-24,,38423.54
+191,Eva,David,2,3,Sales Manager,part_time,2024-01-27,2025-03-29,38617.1
+192,Samuel,Thomas,3,4,Content Manager,full_time,2025-08-02,,49304.34
+193,Jules,Michel,6,7,Support Team Lead,full_time,2015-07-12,,40926.27
+194,Eva,Vincent,4,5,Financial Analyst,full_time,2025-12-26,,41538.95
+195,Theo,Laurent,4,5,Accountant,full_time,2015-01-02,,37382.33
+196,Paul,Girard,6,7,Support Specialist,full_time,2016-09-10,,36084.65
+197,Yanis,Richard,1,2,Data Engineer,full_time,2017-11-04,,58893.57
+198,Adam,Leroy,6,7,Support Specialist,full_time,2018-07-14,,29857.66
+199,Gabriel,Girard,6,7,Support Team Lead,full_time,2023-06-14,2024-03-13,45245.25
+200,Zoe,Garcia,2,3,Account Executive,full_time,2023-07-05,,44515.08
+201,Lucas,Moreau,6,7,Support Team Lead,part_time,2019-09-28,,26015.32
+202,Samuel,Morel,2,3,Account Executive,full_time,2025-03-15,,43386.35
+203,Julie,Laurent,6,7,Support Specialist,full_time,2020-06-09,,33327.53
+204,Nora,Leroy,1,2,Data Engineer,full_time,2025-04-01,,49617.83
+205,Paul,Michel,3,4,Marketing Specialist,full_time,2024-07-23,,35488.47
+206,Sarah,Bernard,4,5,Controller,full_time,2021-12-29,,60861.06
+207,Zoe,Morel,1,2,Data Engineer,full_time,2017-10-08,,59236.68
+208,Lucas,Lambert,3,4,Marketing Specialist,full_time,2021-01-15,,38940.91
+209,Sarah,Garcia,1,2,Data Engineer,full_time,2020-10-08,,61253.14
+210,Julie,Richard,3,4,Marketing Specialist,full_time,2019-05-17,,45826.09
+211,Emma,Lambert,3,4,Marketing Specialist,full_time,2020-02-12,,40499.29
+212,Arthur,Moreau,1,2,Data Engineer,part_time,2016-12-25,,33174.84
+213,Louis,Simon,5,6,HR Business Partner,full_time,2022-09-27,2024-11-04,50648.24
+214,Gabriel,Robert,1,2,Software Engineer,full_time,2015-03-09,,47583.56
+215,Victor,Thomas,5,6,HR Business Partner,full_time,2019-09-08,,53190.87
+216,Adam,Bonnet,2,3,Account Executive,full_time,2015-05-19,,52250.54
+217,Hugo,Leroy,1,2,Software Engineer,full_time,2021-04-27,,51415.11
+218,Maxime,Bonnet,1,2,Software Engineer,full_time,2024-12-17,,53450.78
+219,Laura,Morel,3,4,Content Manager,full_time,2023-01-06,,49676.36
+220,Paul,Bonnet,1,2,Senior Software Engineer,full_time,2025-07-31,,61866.77
+221,Ines,Martin,6,7,Support Specialist,full_time,2015-11-21,2020-11-09,29495.86
+222,Theo,Fournier,1,2,Data Engineer,full_time,2020-07-16,,59118.91
+223,Alice,Leroy,1,2,Senior Software Engineer,full_time,2022-11-01,,68755.76
+224,Gabriel,Lambert,8,9,Legal Counsel,full_time,2025-05-22,,55660.17
+225,Clara,Durand,3,4,Marketing Specialist,full_time,2025-03-10,,41378.68
+226,Eva,Lambert,2,3,Sales Assistant,full_time,2019-01-02,,33078.76
+227,Adam,Girard,1,2,Senior Software Engineer,full_time,2024-04-12,2025-09-14,70836.95
+228,Lina,David,1,2,Software Engineer,full_time,2015-05-03,,50213.59
+229,Nathan,Dupont,6,7,Support Team Lead,full_time,2015-12-21,,46900.03
+230,Julie,Morel,2,3,Sales Assistant,full_time,2025-07-09,,32524.78
+231,Jules,Bernard,2,3,Sales Assistant,full_time,2015-03-07,2022-04-12,32872.91
+232,Alice,Lefebvre,1,2,Software Engineer,full_time,2021-09-25,,48850.82
+233,Laura,Garcia,7,8,Warehouse Supervisor,full_time,2017-10-02,,41928.83
+234,Laura,Mercier,1,2,Software Engineer,full_time,2015-05-06,,49785.63
+235,Clara,Bonnet,6,7,Support Team Lead,full_time,2023-06-17,,44594.56
+236,Julie,Richard,2,3,Account Executive,full_time,2016-12-19,,52460.27
+237,Antoine,Fournier,6,7,Support Specialist,full_time,2019-07-04,,33956.73
+238,Lea,Moreau,2,3,Sales Manager,full_time,2019-08-03,,58501.34
+239,Arthur,Moreau,1,2,Senior Software Engineer,full_time,2019-09-19,,77292.13
+240,Chloe,Dubois,2,3,Sales Manager,full_time,2024-01-09,,54240.55
+241,Adam,Laurent,3,4,Marketing Specialist Intern,intern,2018-02-18,,1200.0
+242,Paul,Moreau,6,7,Support Team Lead,full_time,2018-06-14,2023-09-16,41047.54
+243,Manon,Thomas,7,8,Operations Analyst,full_time,2023-01-30,,46281.02
+244,Laura,Leroy,7,8,Warehouse Supervisor,full_time,2016-07-23,,42892.86
+245,Samuel,Lefebvre,1,2,Data Engineer,full_time,2017-05-11,,55200.95
+246,Hugo,Garcia,6,7,Support Agent,full_time,2025-04-15,,24656.08
+247,Antoine,Durand,2,3,Sales Assistant Intern,intern,2018-03-31,,1200.0
+248,Victor,Bertrand,1,2,Senior Software Engineer,full_time,2024-06-10,,66832.9
+249,Alice,Girard,3,4,Marketing Specialist Intern,intern,2025-09-03,,1200.0
+250,Arthur,Garcia,6,7,Support Agent,full_time,2019-10-13,,30267.45
+251,Adam,Andre,1,2,Data Engineer,full_time,2015-06-23,,53734.88
+252,Theo,Garcia,1,2,Software Engineer,full_time,2017-08-16,,54475.39
+253,Maxime,Martin,6,7,Support Specialist,full_time,2024-08-09,,32143.27
+254,Lucas,Vincent,3,4,Brand Manager Intern,intern,2024-12-10,,1200.0
+255,Arthur,Bertrand,6,7,Support Agent,full_time,2020-06-18,,27693.51
+256,Emma,Leroy,2,3,Account Executive,full_time,2021-09-29,2023-11-09,37140.84
+257,Nathan,Richard,2,3,Account Executive,full_time,2017-02-13,,45264.53
+258,Emma,Vincent,2,3,Account Executive,part_time,2019-06-22,,24512.18
+259,Laura,Girard,2,3,Sales Manager,full_time,2017-08-09,,65446.93
+260,Jules,Lambert,3,4,Marketing Specialist,full_time,2022-10-22,,45034.27
+261,Clara,Vincent,7,8,Logistics Coordinator,full_time,2025-10-25,,36745.53
+262,Eva,Petit,4,5,Financial Analyst,full_time,2023-10-27,,51184.76
+263,Laura,Petit,2,3,Sales Manager,part_time,2019-07-11,,38874.7
+264,Theo,Leroy,2,3,Account Executive Intern,intern,2024-04-23,,1200.0
+265,Antoine,Leroy,4,5,Controller,full_time,2022-05-15,2024-06-05,58400.4
+266,Victor,Morel,6,7,Support Team Lead,full_time,2021-08-05,,44504.69
+267,Nora,Mercier,6,7,Support Team Lead,part_time,2019-08-27,,25640.67
+268,Ines,Girard,7,8,Operations Analyst,full_time,2018-02-14,,46569.61
+269,Nathan,Michel,4,5,Controller,full_time,2018-05-11,,69321.96
+270,Jules,Dubois,6,7,Support Agent,full_time,2020-09-07,2023-11-18,29628.04
+271,Nathan,Thomas,2,3,Account Executive,full_time,2019-12-09,,45627.98
+272,Emma,Durand,2,3,Account Executive,part_time,2015-05-06,,27305.37
+273,Alice,David,5,6,Recruiter,full_time,2016-05-27,,37695.93
+274,Hugo,Fournier,3,4,Marketing Specialist,full_time,2016-03-17,,45781.29
+275,Laura,Vincent,1,2,Software Engineer,full_time,2023-01-18,2024-08-23,49441.94
+276,Arthur,Andre,1,2,Senior Software Engineer,full_time,2024-11-06,,65324.36
+277,Julie,Moreau,1,2,Senior Software Engineer Intern,intern,2016-09-12,,1200.0
+278,Lea,David,1,2,Senior Software Engineer,part_time,2015-05-29,,35663.75
+279,Manon,Martin,1,2,Software Engineer,full_time,2015-03-04,,58008.39
+280,Camille,Moreau,3,4,Marketing Specialist,full_time,2020-09-25,,43686.78
+281,Louis,Bonnet,3,4,Brand Manager,full_time,2024-09-24,,54183.46
+282,Lea,Garcia,1,2,Senior Software Engineer,full_time,2021-04-07,,70404.32
+283,Ines,Dubois,6,7,Support Agent,full_time,2022-04-11,,26455.21
+284,Clara,Dupont,1,2,Senior Software Engineer,full_time,2020-05-05,,78699.95
+285,Paul,Dupont,6,7,Support Specialist,full_time,2020-10-10,2022-01-23,32103.28
+286,Antoine,Andre,8,9,Legal Counsel,full_time,2018-08-11,,69571.35
+287,Antoine,Durand,7,8,Warehouse Supervisor,full_time,2025-08-01,,36129.53
+288,Manon,Richard,7,8,Operations Analyst,part_time,2021-04-27,2024-04-04,28110.6
+289,Emma,Moreau,2,3,Account Executive,full_time,2019-12-22,2024-10-25,43410.6
+290,Sarah,Bertrand,2,3,Sales Assistant,full_time,2020-03-18,,32047.84
+291,Adam,Richard,6,7,Support Specialist,full_time,2022-04-22,,29650.99
+292,Victor,Bernard,4,5,Financial Analyst,full_time,2021-09-12,,48279.27
+293,Clara,Thomas,2,3,Sales Manager,full_time,2025-09-28,,52218.34
+294,Julie,Bertrand,1,2,Software Engineer,full_time,2017-12-07,,47863.78
+295,Alice,Dupont,5,6,HR Specialist,full_time,2025-07-23,,38079.95
+296,Camille,Simon,3,4,Marketing Specialist,full_time,2021-01-05,,46369.0
+297,Nora,Bonnet,7,8,Warehouse Supervisor,part_time,2024-12-16,,23783.07
+298,Eva,David,,1,Data Engineer,full_time,2019-12-26,,60271.67
+299,Chloe,Girard,,1,Senior Software Engineer,full_time,2015-06-02,,66547.38
+300,Lina,Laurent,,1,Senior Software Engineer,full_time,2023-01-11,,72115.86
