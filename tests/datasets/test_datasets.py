@@ -24,7 +24,10 @@ def column(table: Table, name: str) -> list[object]:
 
 def test_regenerating_gives_the_committed_files(tmp_path: Path) -> None:
     generate(tmp_path)
-    assert files(tmp_path) == files(COMMITTED)
+    generated, committed = files(tmp_path), files(COMMITTED)
+    assert sorted(generated) == sorted(committed)
+    for name, content in committed.items():
+        assert generated[name] == content, name
 
 
 def test_there_are_three_distinct_datasets() -> None:
@@ -33,7 +36,7 @@ def test_there_are_three_distinct_datasets() -> None:
 
 def test_a_dataset_has_multi_table_relations() -> None:
     assert any(
-        key.table != table.name
+        key.references_table != table.name
         for dataset in BUILT
         for table in dataset.tables
         for key in table.foreign_keys
@@ -53,7 +56,7 @@ def test_foreign_keys_point_to_existing_rows(dataset: Dataset) -> None:
     tables = {table.name: table for table in dataset.tables}
     for table in dataset.tables:
         for key in table.foreign_keys:
-            targets = set(column(tables[key.table], key.references))
+            targets = set(column(tables[key.references_table], key.references_column))
             values = {value for value in column(table, key.column) if value is not None}
             assert values <= targets, f"{table.name}.{key.column}"
 
@@ -62,5 +65,5 @@ def test_foreign_keys_point_to_existing_rows(dataset: Dataset) -> None:
 def test_referenced_tables_come_first(dataset: Dataset) -> None:
     seen: set[str] = set()
     for table in dataset.tables:
-        assert {key.table for key in table.foreign_keys} - {table.name} <= seen
+        assert {key.references_table for key in table.foreign_keys} - {table.name} <= seen
         seen.add(table.name)

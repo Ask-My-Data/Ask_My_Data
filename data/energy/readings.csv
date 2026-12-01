@@ -4633,7 +4633,7 @@ reading_date,site_code,site_name,city,site_type,consumption_kwh,temperature_c
 2025-02-10,OF-04,Bordeaux office,Bordeaux,office,535.0,8.2
 2025-02-10,WH-01,Paris north warehouse,Paris,warehouse,2225.2,3.5
 2025-02-10,WH-02,Lyon warehouse,Lyon,warehouse,1957.2,5.1
-2025-02-10,WH-03,Marseille warehouse,Marseille,warehouse,NaN,9.4
+2025-02-10,WH-03,Marseille warehouse,Marseille,warehouse,nan,9.4
 2025-02-10,WH-04,Lille warehouse,Lille,warehouse,1791.6,3.7
 2025-02-10,ST-01,Paris store,Paris,store,682.7,6.5
 2025-02-10,ST-02,Marseille store,Marseille,store,668.7,8.2
@@ -4645,7 +4645,7 @@ reading_date,site_code,site_name,city,site_type,consumption_kwh,temperature_c
 2025-02-11,OF-04,Bordeaux office,Bordeaux,office,559.9,7.0
 2025-02-11,WH-01,Paris north warehouse,Paris,warehouse,2406.8,0.7
 2025-02-11,WH-02,Lyon warehouse,Lyon,warehouse,1666.8,8.8
-2025-02-11,WH-03,Marseille warehouse,Marseille,warehouse,NaN,4.6
+2025-02-11,WH-03,Marseille warehouse,Marseille,warehouse,nan,4.6
 2025-02-11,WH-04,Lille warehouse,Lille,warehouse,1778.9,3.6
 2025-02-11,ST-01,Paris store,Paris,store,671.0,7.5
 2025-02-11,ST-02,Marseille store,Marseille,store,509.8,11.5
@@ -4657,7 +4657,7 @@ reading_date,site_code,site_name,city,site_type,consumption_kwh,temperature_c
 2025-02-12,OF-04,Bordeaux office,Bordeaux,office,562.7,3.4
 2025-02-12,WH-01,Paris north warehouse,Paris,warehouse,2279.7,3.1
 2025-02-12,WH-02,Lyon warehouse,Lyon,warehouse,1564.3,8.5
-2025-02-12,WH-03,Marseille warehouse,Marseille,warehouse,NaN,4.9
+2025-02-12,WH-03,Marseille warehouse,Marseille,warehouse,nan,4.9
 2025-02-12,WH-04,Lille warehouse,Lille,warehouse,1698.6,3.1
 2025-02-12,ST-01,Paris store,Paris,store,707.2,3.9
 2025-02-12,ST-02,Marseille store,Marseille,store,626.9,8.6
@@ -4669,7 +4669,7 @@ reading_date,site_code,site_name,city,site_type,consumption_kwh,temperature_c
 2025-02-13,OF-04,Bordeaux office,Bordeaux,office,518.9,6.7
 2025-02-13,WH-01,Paris north warehouse,Paris,warehouse,1970.3,5.1
 2025-02-13,WH-02,Lyon warehouse,Lyon,warehouse,1653.0,8.2
-2025-02-13,WH-03,Marseille warehouse,Marseille,warehouse,NaN,10.1
+2025-02-13,WH-03,Marseille warehouse,Marseille,warehouse,nan,10.1
 2025-02-13,WH-04,Lille warehouse,Lille,warehouse,1791.3,2.2
 2025-02-13,ST-01,Paris store,Paris,store,809.5,-0.1
 2025-02-13,ST-02,Marseille store,Marseille,store,629.5,8.7
@@ -4681,7 +4681,7 @@ reading_date,site_code,site_name,city,site_type,consumption_kwh,temperature_c
 2025-02-14,OF-04,Bordeaux office,Bordeaux,office,529.6,7.8
 2025-02-14,WH-01,Paris north warehouse,Paris,warehouse,2078.5,5.1
 2025-02-14,WH-02,Lyon warehouse,Lyon,warehouse,1636.8,6.3
-2025-02-14,WH-03,Marseille warehouse,Marseille,warehouse,NaN,9.1
+2025-02-14,WH-03,Marseille warehouse,Marseille,warehouse,nan,9.1
 2025-02-14,WH-04,Lille warehouse,Lille,warehouse,1797.2,3.2
 2025-02-14,ST-01,Paris store,Paris,store,772.8,3.0
 2025-02-14,ST-02,Marseille store,Marseille,store,577.8,10.4
@@ -4693,7 +4693,7 @@ reading_date,site_code,site_name,city,site_type,consumption_kwh,temperature_c
 2025-02-15,OF-04,Bordeaux office,Bordeaux,office,179.5,8.0
 2025-02-15,WH-01,Paris north warehouse,Paris,warehouse,1674.4,6.9
 2025-02-15,WH-02,Lyon warehouse,Lyon,warehouse,1441.0,7.2
-2025-02-15,WH-03,Marseille warehouse,Marseille,warehouse,NaN,6.2
+2025-02-15,WH-03,Marseille warehouse,Marseille,warehouse,nan,6.2
 2025-02-15,WH-04,Lille warehouse,Lille,warehouse,1277.0,5.6
 2025-02-15,ST-01,Paris store,Paris,store,921.9,4.4
 2025-02-15,ST-02,Marseille store,Marseille,store,610.6,8.3
@@ -4705,7 +4705,7 @@ reading_date,site_code,site_name,city,site_type,consumption_kwh,temperature_c
 2025-02-16,OF-04,Bordeaux office,Bordeaux,office,205.7,2.7
 2025-02-16,WH-01,Paris north warehouse,Paris,warehouse,1426.8,9.3
 2025-02-16,WH-02,Lyon warehouse,Lyon,warehouse,1453.0,5.9
-2025-02-16,WH-03,Marseille warehouse,Marseille,warehouse,NaN,6.0
+2025-02-16,WH-03,Marseille warehouse,Marseille,warehouse,nan,6.0
 2025-02-16,WH-04,Lille warehouse,Lille,warehouse,1531.0,2.3
 2025-02-16,ST-01,Paris store,Paris,store,826.8,8.3
 2025-02-16,ST-02,Marseille store,Marseille,store,608.5,9.2
@@ -4717,7 +4717,7 @@ reading_date,site_code,site_name,city,site_type,consumption_kwh,temperature_c
 2025-02-17,OF-04,Bordeaux office,Bordeaux,office,481.5,11.3
 2025-02-17,WH-01,Paris north warehouse,Paris,warehouse,2110.9,5.4
 2025-02-17,WH-02,Lyon warehouse,Lyon,warehouse,1691.3,9.2
-2025-02-17,WH-03,Marseille warehouse,Marseille,warehouse,NaN,11.4
+2025-02-17,WH-03,Marseille warehouse,Marseille,warehouse,nan,11.4
 2025-02-17,WH-04,Lille warehouse,Lille,warehouse,1492.1,9.2
 2025-02-17,ST-01,Paris store,Paris,store,765.1,1.1
 2025-02-17,ST-02,Marseille store,Marseille,store,481.8,11.9
@@ -4729,7 +4729,7 @@ reading_date,site_code,site_name,city,site_type,consumption_kwh,temperature_c
 2025-02-18,OF-04,Bordeaux office,Bordeaux,office,663.2,-2.1
 2025-02-18,WH-01,Paris north warehouse,Paris,warehouse,2275.5,3.5
 2025-02-18,WH-02,Lyon warehouse,Lyon,warehouse,1762.5,5.1
-2025-02-18,WH-03,Marseille warehouse,Marseille,warehouse,NaN,10.9
+2025-02-18,WH-03,Marseille warehouse,Marseille,warehouse,nan,10.9
 2025-02-18,WH-04,Lille warehouse,Lille,warehouse,1800.0,2.7
 2025-02-18,ST-01,Paris store,Paris,store,817.5,1.5
 2025-02-18,ST-02,Marseille store,Marseille,store,583.8,8.5
@@ -4741,7 +4741,7 @@ reading_date,site_code,site_name,city,site_type,consumption_kwh,temperature_c
 2025-02-19,OF-04,Bordeaux office,Bordeaux,office,567.1,5.1
 2025-02-19,WH-01,Paris north warehouse,Paris,warehouse,2469.8,1.3
 2025-02-19,WH-02,Lyon warehouse,Lyon,warehouse,1753.9,7.2
-2025-02-19,WH-03,Marseille warehouse,Marseille,warehouse,NaN,15.2
+2025-02-19,WH-03,Marseille warehouse,Marseille,warehouse,nan,15.2
 2025-02-19,WH-04,Lille warehouse,Lille,warehouse,1383.1,7.9
 2025-02-19,ST-01,Paris store,Paris,store,809.9,-1.9
 2025-02-19,ST-02,Marseille store,Marseille,store,675.2,3.1
@@ -4753,7 +4753,7 @@ reading_date,site_code,site_name,city,site_type,consumption_kwh,temperature_c
 2025-02-20,OF-04,Bordeaux office,Bordeaux,office,493.1,9.0
 2025-02-20,WH-01,Paris north warehouse,Paris,warehouse,2046.2,5.3
 2025-02-20,WH-02,Lyon warehouse,Lyon,warehouse,1837.2,4.1
-2025-02-20,WH-03,Marseille warehouse,Marseille,warehouse,NaN,7.4
+2025-02-20,WH-03,Marseille warehouse,Marseille,warehouse,nan,7.4
 2025-02-20,WH-04,Lille warehouse,Lille,warehouse,1826.7,2.5
 2025-02-20,ST-01,Paris store,Paris,store,644.0,5.7
 2025-02-20,ST-02,Marseille store,Marseille,store,673.4,6.9
@@ -4765,7 +4765,7 @@ reading_date,site_code,site_name,city,site_type,consumption_kwh,temperature_c
 2025-02-21,OF-04,Bordeaux office,Bordeaux,office,566.5,3.9
 2025-02-21,WH-01,Paris north warehouse,Paris,warehouse,2102.2,5.1
 2025-02-21,WH-02,Lyon warehouse,Lyon,warehouse,1776.4,6.6
-2025-02-21,WH-03,Marseille warehouse,Marseille,warehouse,NaN,10.2
+2025-02-21,WH-03,Marseille warehouse,Marseille,warehouse,nan,10.2
 2025-02-21,WH-04,Lille warehouse,Lille,warehouse,1686.4,5.2
 2025-02-21,ST-01,Paris store,Paris,store,784.8,5.2
 2025-02-21,ST-02,Marseille store,Marseille,store,584.0,7.9

@@ -1,8 +1,7 @@
 import csv
-import math
 from pathlib import Path
 
-from askmydata.datasets.model import Dataset, Table, Value
+from askmydata.datasets.model import Dataset, Table
 
 CONTAINER_DATA_DIR = "/data"
 
@@ -19,16 +18,7 @@ def write_csv(table: Table, path: Path) -> None:
     with path.open("w", encoding="utf-8", newline="") as file:
         writer = csv.writer(file, lineterminator="\n")
         writer.writerow(column.name for column in table.columns)
-        for row in table.rows:
-            writer.writerow(format_value(value) for value in row)
-
-
-def format_value(value: Value) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, float):
-        return "NaN" if math.isnan(value) else repr(value)
-    return str(value)
+        writer.writerows(table.rows)
 
 
 def schema_sql(dataset: Dataset) -> str:
@@ -40,12 +30,13 @@ def schema_sql(dataset: Dataset) -> str:
 
 def create_table(schema: str, table: Table) -> str:
     lines = [
-        f"    {column.name} {column.sql_type}{'' if column.nullable else ' NOT NULL'}"
+        f"    {column.name} {column.data_type}{'' if column.nullable else ' NOT NULL'}"
         for column in table.columns
     ]
     lines.append(f"    PRIMARY KEY ({', '.join(table.primary_key)})")
     lines.extend(
-        f"    FOREIGN KEY ({key.column}) REFERENCES {schema}.{key.table} ({key.references})"
+        f"    FOREIGN KEY ({key.column})"
+        f" REFERENCES {schema}.{key.references_table} ({key.references_column})"
         for key in table.foreign_keys
     )
     body = ",\n".join(lines)

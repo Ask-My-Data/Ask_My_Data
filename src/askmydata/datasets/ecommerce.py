@@ -164,14 +164,12 @@ def build_orders(
             item_count = 1 + rng.choices((0, 1, 2, 3), weights=(50, 28, 15, 7))[0]
             chosen: set[int] = set()
             while len(chosen) < item_count:
-                product = rng.choices(products, weights=product_weights)[0]
-                if product[0] in chosen:
+                product_id, _, _, price = rng.choices(products, weights=product_weights)[0]
+                if product_id in chosen:
                     continue
-                chosen.add(product[0])
+                chosen.add(product_id)
                 quantity = rng.choices((1, 2, 3), weights=(80, 15, 5))[0]
-                items.append(
-                    (len(items) + 1, order_id, product[0], quantity, price_on(product[3], day))
-                )
+                items.append((len(items) + 1, order_id, product_id, quantity, price_on(price, day)))
     return orders, items, first_orders
 
 

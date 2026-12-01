@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 Value = str | int | float | None
 
@@ -6,15 +6,15 @@ Value = str | int | float | None
 @dataclass(frozen=True)
 class Column:
     name: str
-    sql_type: str
+    data_type: str
     nullable: bool = False
 
 
 @dataclass(frozen=True)
 class ForeignKey:
     column: str
-    table: str
-    references: str
+    references_table: str
+    references_column: str
 
 
 @dataclass(frozen=True)
@@ -23,7 +23,7 @@ class Table:
     columns: tuple[Column, ...]
     primary_key: tuple[str, ...]
     rows: list[tuple[Value, ...]]
-    foreign_keys: tuple[ForeignKey, ...] = field(default=())
+    foreign_keys: tuple[ForeignKey, ...] = ()
 
 
 @dataclass(frozen=True)

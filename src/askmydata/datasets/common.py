@@ -18,9 +18,9 @@ LAST_NAMES = (
 )  # fmt: skip
 
 
-def days(start: date = START, end: date = END) -> Iterator[date]:
-    current = start
-    while current <= end:
+def days() -> Iterator[date]:
+    current = START
+    while current <= END:
         yield current
         current += timedelta(days=1)
 

@@ -2,7 +2,7 @@ import math
 from pathlib import Path
 
 from askmydata.datasets.model import Column, Dataset, ForeignKey, Table
-from askmydata.datasets.writer import format_value, write_dataset
+from askmydata.datasets.writer import write_csv, write_dataset
 
 DATASET = Dataset(
     name="shop",
@@ -24,14 +24,15 @@ DATASET = Dataset(
 )
 
 
-def test_formats_values_for_postgres_and_duckdb() -> None:
-    assert [format_value(value) for value in (None, math.nan, 12.5, 3, "a")] == [
-        "",
-        "NaN",
-        "12.5",
-        "3",
-        "a",
-    ]
+def test_writes_numbers_and_nan_readable_by_postgres_and_duckdb(tmp_path: Path) -> None:
+    table = Table(
+        name="readings",
+        columns=(Column("count", "INTEGER"), Column("value", "DOUBLE PRECISION")),
+        primary_key=("count",),
+        rows=[(3, 12.5), (4, math.nan)],
+    )
+    write_csv(table, tmp_path / "readings.csv")
+    assert (tmp_path / "readings.csv").read_text() == "count,value\n3,12.5\n4,nan\n"
 
 
 def test_writes_csv_with_header_quoting_and_empty_nulls(tmp_path: Path) -> None:

@@ -8,7 +8,8 @@ from askmydata.datasets.model import Column, Dataset, Table, Value
 
 SEED = 6603
 OUTAGE_SITE = "WH-03"
-OUTAGE = (date(2025, 2, 10), date(2025, 2, 21))
+OUTAGE_START = date(2025, 2, 10)
+OUTAGE_END = date(2025, 2, 21)
 LATE_SITE = "ST-04"
 LATE_OPENING = date(2024, 9, 1)
 SPIKE_SITE = "OF-02"
@@ -95,7 +96,7 @@ def consumption(rng: Random, site: Site, day: date, temperature: float) -> float
     weekend = WEEKEND_FACTOR[site.kind] if day.weekday() >= 5 else 1.0
     efficiency = 1 - 0.04 * progress(day)
     value = site.base_kwh * (1 + heating + cooling) * weekend * efficiency * rng.gauss(1.0, 0.05)
-    if site.code == OUTAGE_SITE and OUTAGE[0] <= day <= OUTAGE[1]:
+    if site.code == OUTAGE_SITE and OUTAGE_START <= day <= OUTAGE_END:
         return math.nan
     if site.code == SPIKE_SITE and day == SPIKE_DAY:
         value *= SPIKE_FACTOR

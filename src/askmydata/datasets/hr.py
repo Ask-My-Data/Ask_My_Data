@@ -159,11 +159,9 @@ class EmployeeBuilder:
             title, base = rng.choice(DEPARTMENTS[index].roles)
             contract = rng.choices(("full_time", "part_time", "intern"), weights=(82, 10, 8))[0]
             if contract == "intern":
-                self.add(
-                    index + 1, heads[index], f"{title} Intern", contract, INTERN_MONTHLY_STIPEND
-                )
-                continue
-            salary = base * rng.gauss(1.0, 0.08) * (0.6 if contract == "part_time" else 1.0)
+                title, salary = f"{title} Intern", INTERN_MONTHLY_STIPEND
+            else:
+                salary = base * rng.gauss(1.0, 0.08) * (0.6 if contract == "part_time" else 1.0)
             self.add(index + 1, heads[index], title, contract, salary)
         for _ in range(UNASSIGNED_EMPLOYEES):
             title, base = rng.choice(DEPARTMENTS[0].roles)
