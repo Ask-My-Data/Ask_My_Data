@@ -160,9 +160,69 @@ def test_empty_reply_raises_llm_error() -> None:
         complete(200, payload)
 
 
-def test_malformed_response_raises_llm_error() -> None:
+def test_empty_completed_reply_raises_llm_error() -> None:
+    with pytest.raises(LLMError, match="no text and no tool call"):
+        complete(200, {**TEXT_ANSWER, "steps": []})
+
+
+@pytest.mark.parametrize("status", ["incomplete", "failed", "requires_continuation", None])
+def test_unfinished_reply_with_text_raises_llm_error(status: str | None) -> None:
+    with pytest.raises(LLMError, match=f"status: {status}"):
+        complete(200, {**TEXT_ANSWER, "status": status})
+
+
+@pytest.mark.parametrize("usage", [None, {}, {"total_input_tokens": 97}])
+def test_invalid_usage_raises_llm_error(usage: dict[str, int] | None) -> None:
     with pytest.raises(LLMError, match="Malformed"):
-        complete(200, {"steps": [{"type": "function_call", "arguments": {}}]})
+        complete(200, {**TEXT_ANSWER, "usage": usage})
+
+
+def test_missing_usage_raises_llm_error() -> None:
+    payload = {key: value for key, value in TEXT_ANSWER.items() if key != "usage"}
+    with pytest.raises(LLMError, match="Malformed"):
+        complete(200, payload)
+
+
+def test_malformed_response_raises_llm_error() -> None:
+    steps = [{"type": "function_call", "arguments": {}}]
+    with pytest.raises(LLMError, match="Malformed"):
+        complete(200, {**TOOL_CALL_ANSWER, "steps": steps})
+
+
+@pytest.mark.parametrize("payload", [[], None, "text"])
+def test_reply_that_is_not_an_object_raises_llm_error(payload: Any) -> None:
+    with pytest.raises(LLMError, match="Malformed"):
+        complete(200, payload)
+
+
+def test_request_error_hides_the_original_message() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("secret details")
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = GeminiAdapter(api_key="test-key", client=client)
+    with pytest.raises(LLMError) as caught:
+        asyncio.run(adapter.complete(QUESTION))
+    assert str(caught.value) == "Gemini request failed: ReadTimeout"
+
+
+def test_api_key_whitespace_is_removed() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=TEXT_ANSWER)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    asyncio.run(GeminiAdapter(api_key=" test-key\n", client=client).complete(QUESTION))
+    assert requests[0].headers["x-goog-api-key"] == "test-key"
+
+
+@pytest.mark.parametrize("key", ["", " \n", "secret\nkey", "secret-é"])
+def test_invalid_api_key_is_rejected_without_being_shown(key: str) -> None:
+    with pytest.raises(LLMError) as caught:
+        GeminiAdapter(api_key=key)
+    assert str(caught.value) == "The Gemini API key is empty or contains invalid characters"
 
 
 def test_from_env_requires_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
