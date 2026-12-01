@@ -238,3 +238,6 @@ coverage/
 .idea/
 .vscode/
 .DS_Store
+
+# claude config
+CLAUDE.md
