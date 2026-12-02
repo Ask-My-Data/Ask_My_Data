@@ -1,0 +1,88 @@
+#!/bin/sh
+set -u
+
+DENIED='permission denied|must be owner'
+READ_ONLY='read-only transaction'
+
+status=0
+
+as_reader() {
+    docker compose exec -T --env DATABASE="${DATABASE:-}" postgres sh -c \
+        'PGPASSWORD="$POSTGRES_READER_PASSWORD" psql --host postgres --username "$POSTGRES_READER_USER" --dbname "${DATABASE:-$POSTGRES_DB}" -v ON_ERROR_STOP=1 -tA'
+}
+
+pass() {
+    echo "ok   $1"
+}
+
+fail() {
+    echo "FAIL $1: $2"
+    status=1
+}
+
+allowed() {
+    if output=$(printf '%s\n' "$2" | as_reader 2>&1); then
+        pass "$1"
+    else
+        fail "$1" "$output"
+    fi
+}
+
+refused() {
+    if output=$(printf '%s\n' "$3" | as_reader 2>&1); then
+        fail "$2" "allowed"
+    elif printf '%s' "$output" | grep -qE "$1"; then
+        pass "$2: refused"
+    else
+        fail "$2" "refused for another reason: $output"
+    fi
+}
+
+read_write() {
+    printf 'BEGIN READ WRITE;\n%s;\nROLLBACK;\n' "$1"
+}
+
+for csv in data/*/*.csv; do
+    dataset=$(basename "$(dirname "$csv")")
+    table=$(basename "$csv" .csv)
+    allowed "read $dataset.$table" "SELECT 1 FROM \"$dataset\".\"$table\" LIMIT 1"
+done
+
+refused "$READ_ONLY" "insert in the default transaction" \
+    "INSERT INTO hr.departments SELECT * FROM hr.departments LIMIT 0"
+
+refused "$DENIED" "insert" "$(read_write 'INSERT INTO hr.departments SELECT * FROM hr.departments LIMIT 0')"
+refused "$DENIED" "update" "$(read_write 'UPDATE hr.departments SET name = name WHERE false')"
+refused "$DENIED" "delete" "$(read_write 'DELETE FROM hr.departments WHERE false')"
+refused "$DENIED" "truncate" "$(read_write 'TRUNCATE hr.departments')"
+refused "$DENIED" "drop a table" "$(read_write 'DROP TABLE hr.departments')"
+refused "$DENIED" "alter a table" "$(read_write 'ALTER TABLE hr.departments ADD COLUMN extra integer')"
+refused "$DENIED" "create a table in a dataset" "$(read_write 'CREATE TABLE hr.extra (id integer)')"
+refused "$DENIED" "create a table in public" "$(read_write 'CREATE TABLE public.extra (id integer)')"
+refused "$DENIED" "create a temporary table" "$(read_write 'CREATE TEMPORARY TABLE extra (id integer)')"
+refused "$DENIED" "create a schema" "$(read_write 'CREATE SCHEMA extra')"
+refused "$DENIED" "create an extension" "$(read_write 'CREATE EXTENSION dblink')"
+refused "$DENIED" "run a server command" "$(read_write "COPY (SELECT 1) TO PROGRAM 'id'")"
+refused "$DENIED" "write a server file" "$(read_write "COPY (SELECT 1) TO '/tmp/extra'")"
+refused "$DENIED" "read a server file" "SELECT pg_read_file('/etc/passwd')"
+refused "$DENIED" "list a server folder" "SELECT pg_ls_dir('/')"
+refused "$DENIED" "import a server file" "$(read_write "SELECT lo_import('/etc/passwd')")"
+refused "$DENIED" "create a large object" "$(read_write "SELECT lo_from_bytea(0, 'x'::bytea)")"
+refused "$DENIED" "become a file reader" "SET ROLE pg_read_server_files"
+refused "$DENIED" "become a command runner" "SET ROLE pg_execute_server_program"
+
+for database in postgres template1; do
+    DATABASE=$database refused "$DENIED" "connect to the $database database" "SELECT 1"
+done
+unset DATABASE
+
+superuser_password=$(docker compose exec -T postgres printenv POSTGRES_PASSWORD)
+if ! backend_env=$(docker compose run --rm --no-deps --entrypoint env backend) || [ -z "$backend_env" ]; then
+    fail "backend environment" "cannot be read"
+elif printf '%s' "$backend_env" | grep -qF "$superuser_password"; then
+    fail "backend environment" "contains the superuser password"
+else
+    pass "backend environment: no superuser password"
+fi
+
+exit $status

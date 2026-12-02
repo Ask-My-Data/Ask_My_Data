@@ -24,7 +24,7 @@ uv run askmydata --help
 Requires [Docker](https://docs.docker.com/get-docker/) with Compose.
 
 ```bash
-cp .env.example .env    # then fill in GEMINI_API_KEY and choose POSTGRES_PASSWORD
+cp .env.example .env    # then fill in GEMINI_API_KEY and choose both PostgreSQL passwords
 docker compose up
 ```
 
@@ -33,12 +33,21 @@ docker compose up
 | `postgres` | PostgreSQL with pgvector, on `127.0.0.1:5432` (`POSTGRES_PORT` in `.env`) |
 | `backend` | The application. It only prints its version until the API server is added (#53) |
 
-On its first start, `postgres` loads the three datasets of `data/` (see [docs/datasets.md](docs/datasets.md)). The data is kept in a Docker volume between restarts. To reload it after the files in `data/` change, delete the volume and start again:
+On its first start, `postgres` runs the scripts of `docker/postgres/initdb/` in name order: it loads the three datasets of `data/` (see [docs/datasets.md](docs/datasets.md)), then creates the read-only account. The data is kept in a Docker volume between restarts, and these scripts do not run again. To reload the data after the files in `data/` or these scripts change, or after a first start that failed, delete the volume and start again:
 
 ```bash
 docker compose down -v
 docker compose up
 ```
+
+### Database accounts
+
+| Account | Used by | Rights |
+|---------|---------|--------|
+| `POSTGRES_USER` | Database setup only | Superuser: creates the tables, loads the CSV files, creates the read-only account |
+| `POSTGRES_READER_USER` | The application | Reads the dataset tables of the application database and cannot connect to the others. Cannot write, change the schema, create temporary tables or large objects, run server commands or read server files. Its transactions are read-only by default, but the account can turn this off for its own session, so the connector must run each query in a read-only transaction (#28) |
+
+`backend` only receives the read-only account, as the standard PostgreSQL variables `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` and `PGPASSWORD`. The two passwords must differ.
 
 Open a SQL shell on the demo database:
 
@@ -46,7 +55,16 @@ Open a SQL shell on the demo database:
 docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
-`./docker/postgres/check-datasets.sh` compares the row count of every table with its CSV file. The CI runs it on every pull request.
+Open a SQL shell as the application, with the read-only account:
+
+```bash
+docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_READER_PASSWORD" psql -h postgres -U "$POSTGRES_READER_USER" -d "$POSTGRES_DB"'
+```
+
+The CI runs two checks on every pull request:
+
+- `./docker/postgres/check-datasets.sh` compares the row count of every table with its CSV file;
+- `./docker/postgres/check-reader-role.sh` checks that the read-only account can read every table and that writes, schema changes, server commands and server files are refused. It also checks that `backend` does not receive the superuser password.
 
 ## Development commands
 
@@ -79,7 +97,7 @@ src/askmydata/
 ├── web/          Web interface (templates and static files)
 └── datasets/     Generator of the synthetic demo datasets
 data/             Generated datasets (CSV and PostgreSQL schema)
-docker/           Database initialization and dataset check scripts
+docker/           Database initialization and check scripts
 tests/            Unit, integration and end-to-end tests
 docs/adr/         Architecture decision records
 ```

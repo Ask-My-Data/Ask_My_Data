@@ -78,6 +78,7 @@ An unknown dialect raises `ValueError`: it is a programming error, not a refused
 Validation is therefore not the only barrier. Connectors must:
 
 - execute the exact string that was validated, as a single statement;
-- connect with a read-only PostgreSQL role (#34) and a DuckDB connection without file or network
-  access (#35);
+- connect with the read-only PostgreSQL account (the `PG*` variables of `backend`, see the README)
+  and run each query in a read-only transaction, since the account can turn off its read-only
+  default; use a DuckDB connection without file or network access (#35);
 - enforce a timeout and a row limit (#36).
