@@ -15,8 +15,7 @@ from typing import Any, Literal, get_args
 from pydantic import BaseModel, ValidationError
 
 from askmydata.connectors.base import ConnectorError
-from askmydata.harness.models import Observation, Record, ToolCall, ToolCallPayload
-from askmydata.llm.base import ToolSpec
+from askmydata.harness.models import Observation, Record, ToolCall, ToolCallPayload, ToolSpec
 
 logger = logging.getLogger(__name__)
 

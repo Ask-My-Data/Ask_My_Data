@@ -37,6 +37,18 @@ class Record(BaseModel):
 # --- Tool calls and observations ---
 
 
+def _empty_object_schema() -> dict[str, JsonValue]:
+    return {"type": "object", "properties": {}}
+
+
+class ToolSpec(Record):
+    """A tool as declared to the model: its parameters are a JSON schema."""
+
+    name: NonEmptyStr
+    description: NonEmptyStr
+    parameters: dict[str, JsonValue] = Field(default_factory=_empty_object_schema)
+
+
 class ToolCall(Record):
     """A request from the model to run a tool. The harness decides whether to run it."""
 

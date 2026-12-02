@@ -7,9 +7,8 @@ import pytest
 from pydantic import BaseModel, Field, field_validator
 
 from askmydata.connectors import ConnectorError
-from askmydata.harness.models import Observation, Record, ToolCall, ToolCallPayload
+from askmydata.harness.models import Observation, Record, ToolCall, ToolCallPayload, ToolSpec
 from askmydata.harness.tools import Tool, ToolError, ToolRegistry
-from askmydata.llm import ToolSpec
 
 
 class CountParams(Record):
