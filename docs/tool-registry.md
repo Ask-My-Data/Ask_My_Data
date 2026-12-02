@@ -30,9 +30,18 @@ class CountOutput(Record):
 async def count_rows(params: CountParams) -> CountOutput: ...
 
 
-registry = ToolRegistry([
-    Tool("count_rows", "Count the rows of a table.", CountParams, CountOutput, "read_data", count_rows),
-])
+registry = ToolRegistry(
+    [
+        Tool(
+            "count_rows",
+            "Count the rows of a table.",
+            CountParams,
+            CountOutput,
+            "read_data",
+            count_rows,
+        ),
+    ]
+)
 ```
 
 Registration fails with `ValueError` for an invalid or duplicate name, an empty description, a
