@@ -4,8 +4,9 @@ from dataclasses import replace
 from typing import Any, cast
 
 import pytest
-from pydantic import Field
+from pydantic import BaseModel, Field, field_validator
 
+from askmydata.connectors import ConnectorError
 from askmydata.harness.models import Observation, Record, ToolCall, ToolCallPayload
 from askmydata.harness.tools import Tool, ToolError, ToolRegistry
 from askmydata.llm import ToolSpec
@@ -200,3 +201,85 @@ def test_output_of_another_type_is_refused() -> None:
     event = run(call(table="t"), ToolRegistry([replace(COUNT, run=other)]))
 
     assert event.observation.error == "Tool 'count_rows' returned an invalid output"
+
+
+def test_connector_error_message_is_sent_to_the_model() -> None:
+    async def fail(params: CountParams) -> CountOutput:
+        raise ConnectorError('column "prix" does not exist')
+
+    event = run(call(table="t"), ToolRegistry([replace(COUNT, run=fail)]))
+
+    assert event.observation.error == 'column "prix" does not exist'
+
+
+def test_unexpected_error_while_validating_arguments_becomes_an_observation() -> None:
+    class BrokenParams(Record):
+        table: str
+
+        @field_validator("table")
+        @classmethod
+        def _lookup(cls, value: str) -> str:
+            raise KeyError(value)
+
+    tool = Tool(
+        "count_rows", "Count.", BrokenParams, CountOutput, "read_data", cast(Any, count_rows)
+    )
+    event = run(call(table="t"), ToolRegistry([cast(Tool[Any, Any], tool)]))
+
+    assert event.observation.error == "Tool 'count_rows' failed because of an internal error"
+    assert calls == []
+
+
+def test_output_built_without_validation_is_checked() -> None:
+    async def unchecked(params: CountParams) -> CountOutput:
+        return CountOutput.model_construct(table="t", rows=cast(int, "many"))
+
+    event = run(call(table="t"), ToolRegistry([replace(COUNT, run=unchecked)]))
+
+    assert event.observation.error == "Tool 'count_rows' returned an invalid output"
+
+
+def test_undeclared_output_fields_never_reach_the_model() -> None:
+    class LeakyOutput(CountOutput):
+        internal: str
+
+    async def leaky(params: CountParams) -> CountOutput:
+        return LeakyOutput(table="t", rows=1, internal="hidden-value")
+
+    event = run(call(table="t"), ToolRegistry([replace(COUNT, run=leaky)]))
+
+    assert event.observation.error == "Tool 'count_rows' returned an invalid output"
+    assert "hidden-value" not in event.model_dump_json()
+
+
+def test_output_that_cannot_become_json_is_refused() -> None:
+    class AnyOutput(Record):
+        value: Any
+
+    async def opaque(params: CountParams) -> AnyOutput:
+        return AnyOutput(value=object())
+
+    tool = Tool("count_rows", "Count.", CountParams, AnyOutput, "read_data", opaque)
+    event = run(call(table="t"), ToolRegistry([cast(Tool[Any, Any], tool)]))
+
+    assert event.observation.error == "Tool 'count_rows' returned an invalid output"
+
+
+@pytest.mark.parametrize("model", ["params", "output"])
+def test_models_must_be_records(model: str) -> None:
+    class Loose(BaseModel):
+        table: str
+
+    with pytest.raises(ValueError, match="must use Record models"):
+        ToolRegistry([replace(cast(Any, COUNT), **{model: Loose})])
+
+
+def test_text_from_the_model_is_cut_before_being_sent_back() -> None:
+    long_name = "x" * 10_000
+    unknown = run(ToolCall(id="c1", name=long_name))
+    extra = run(call(table="t", **{"y" * 10_000: 1}))
+
+    assert unknown.observation.error == f"Unknown tool '{'x' * 64}'. Available tools: count_rows"
+    assert extra.observation.error == (
+        f"Invalid arguments for 'count_rows': {'y' * 64}: Extra inputs are not permitted"
+    )

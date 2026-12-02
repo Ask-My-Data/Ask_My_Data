@@ -12,8 +12,9 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, get_args
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
+from askmydata.connectors.base import ConnectorError
 from askmydata.harness.models import Observation, Record, ToolCall, ToolCallPayload
 from askmydata.llm.base import ToolSpec
 
@@ -22,6 +23,8 @@ logger = logging.getLogger(__name__)
 Permission = Literal["read_data"]
 
 NAME_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+
+MAX_ECHO_LENGTH = 64
 
 
 class ToolError(Exception):
@@ -55,6 +58,8 @@ class ToolRegistry:
             raise ValueError(f"Permission not allowed for tool {tool.name}: {tool.permission!r}")
         if not tool.description.strip():
             raise ValueError(f"Tool {tool.name} needs a description")
+        if not (issubclass(tool.params, Record) and issubclass(tool.output, Record)):
+            raise ValueError(f"Tool {tool.name} must use Record models for params and output")
         self._tools[tool.name] = tool
 
     def specs(self) -> list[ToolSpec]:
@@ -77,25 +82,29 @@ class ToolRegistry:
         tool = self._tools.get(call.name)
         if tool is None:
             available = ", ".join(self._tools) or "none"
-            return _error(call, f"Unknown tool {call.name!r}. Available tools: {available}")
+            return _error(call, f"Unknown tool {_echo(call.name)!r}. Available tools: {available}")
 
         try:
             params = tool.params.model_validate(call.arguments)
         except ValidationError as error:
             return _error(call, f"Invalid arguments for {call.name!r}: {_describe(error)}")
+        except Exception:
+            logger.exception("Tool %s: argument validation failed", call.name)
+            return _error(call, f"Tool {call.name!r} failed because of an internal error")
 
         try:
             result = await tool.run(params)
-        except ToolError as error:
-            return _error(call, str(error) or f"Tool {call.name!r} failed")
+        except (ToolError, ConnectorError) as error:
+            return _error(call, _message(error) or f"Tool {call.name!r} failed")
         except Exception:
             logger.exception("Tool %s failed", call.name)
             return _error(call, f"Tool {call.name!r} failed because of an internal error")
 
         try:
-            output = tool.output.model_validate(result).model_dump(mode="json")
+            data = result.model_dump(warnings=False) if isinstance(result, BaseModel) else result
+            output = tool.output.model_validate(data).model_dump(mode="json")
             return Observation(call_id=call.id, tool_name=call.name, status="ok", output=output)
-        except ValidationError:
+        except Exception:
             logger.exception("Tool %s returned an invalid output", call.name)
             return _error(call, f"Tool {call.name!r} returned an invalid output")
 
@@ -104,8 +113,20 @@ def _error(call: ToolCall, message: str) -> Observation:
     return Observation(call_id=call.id, tool_name=call.name, status="error", error=message)
 
 
+def _echo(text: str) -> str:
+    """Model-supplied text sent back to the model, cut so it cannot flood the conversation."""
+    return text[:MAX_ECHO_LENGTH]
+
+
+def _message(error: Exception) -> str:
+    try:
+        return str(error)
+    except Exception:
+        return ""
+
+
 def _describe(error: ValidationError) -> str:
     return "; ".join(
-        f"{'.'.join(str(part) for part in item['loc']) or 'arguments'}: {item['msg']}"
+        f"{'.'.join(_echo(str(part)) for part in item['loc']) or 'arguments'}: {item['msg']}"
         for item in error.errors(include_url=False)
     )
