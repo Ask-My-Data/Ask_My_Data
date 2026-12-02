@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from askmydata.harness.models import AssistantMessage, ProviderData, TokenUsage, ToolCall
-from askmydata.llm import LLMResponse, ToolSpec
+from askmydata.harness.models import AssistantMessage, ProviderData, TokenUsage, ToolCall, ToolSpec
+from askmydata.llm import LLMResponse
 
 
 def test_response_json_round_trip() -> None:

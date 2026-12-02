@@ -2,8 +2,8 @@ import asyncio
 
 import pytest
 
-from askmydata.harness.models import AssistantMessage, TokenUsage, UserMessage
-from askmydata.llm import LLMError, LLMResponse, ToolSpec
+from askmydata.harness.models import AssistantMessage, TokenUsage, ToolSpec, UserMessage
+from askmydata.llm import LLMError, LLMResponse
 from askmydata.llm.mock import MockAdapter
 
 QUESTION = [UserMessage(content="How many orders?")]

@@ -12,9 +12,10 @@ from askmydata.harness.models import (
     SystemMessage,
     ToolCall,
     ToolMessage,
+    ToolSpec,
     UserMessage,
 )
-from askmydata.llm import LLMError, LLMResponse, ToolSpec
+from askmydata.llm import LLMError, LLMResponse
 from askmydata.llm.gemini import GeminiAdapter, build_request
 
 TOOL_CALL_STEPS: list[dict[str, Any]] = [

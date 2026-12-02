@@ -1,7 +1,7 @@
 """Agentic loop: call the model, run the requested tools, send the results back, repeat.
 
-The model is called through an LLM adapter (#6). The tool registry (#7) and event log (#10)
-are not available yet; each `TODO(#n)` marks where one of them will be called.
+The model is called through an LLM adapter (#6) and tools through the tool registry (#7). The
+event log (#10) is not available yet; each `TODO(#10)` marks where it will be called.
 """
 
 from __future__ import annotations
@@ -18,9 +18,9 @@ from askmydata.harness.models import (
     SessionState,
     StopReason,
     TokenUsage,
-    ToolCall,
     ToolMessage,
 )
+from askmydata.harness.tools import ToolRegistry
 from askmydata.llm import LLMAdapter
 
 
@@ -37,10 +37,13 @@ class LoopLimits(Record):
 class AgentLoop:
     """Runs one agent until it gives a final answer or reaches a limit."""
 
-    def __init__(self, agent: str, llm: LLMAdapter, limits: LoopLimits | None = None) -> None:
-        # TODO(#7, #10): also receive the tool registry and event log.
+    def __init__(
+        self, agent: str, llm: LLMAdapter, tools: ToolRegistry, limits: LoopLimits | None = None
+    ) -> None:
+        # TODO(#10): also receive the event log.
         self.agent = agent  # identifies the agent in the trace
         self.llm = llm
+        self.tools = tools
         self.limits = limits or LoopLimits()
 
     async def run(self, state: SessionState) -> StopReason:
@@ -86,9 +89,9 @@ class AgentLoop:
             for call in reply.tool_calls:
                 if state.tool_calls < self.limits.max_tool_calls:
                     state.tool_calls += 1
-                    # TODO(#7): the tool registry will be called here. It validates and runs
-                    # the call, records ToolCallPayload (#10), and returns tool errors as data.
-                    observation = await self._run_tool(call)
+                    event = await self.tools.run(call)
+                    # TODO(#10): record `event` (ToolCallPayload) in the event log here.
+                    observation = event.observation
                 else:
                     budget_exhausted = True
                     observation = Observation(
@@ -106,12 +109,5 @@ class AgentLoop:
         return "max_iterations"
 
     async def _call_model(self, messages: Sequence[Message]) -> tuple[AssistantMessage, TokenUsage]:
-        # TODO(#7): also send the tool definitions from the registry.
-        response = await self.llm.complete(messages)
+        response = await self.llm.complete(messages, self.tools.specs())
         return response.message, response.usage
-
-    # --- Placeholder, overridden in tests until the tool registry is available ---
-
-    async def _run_tool(self, call: ToolCall) -> Observation:
-        """TODO(#7): replace with the tool registry."""
-        raise NotImplementedError("the tool registry is not available yet (#7)")

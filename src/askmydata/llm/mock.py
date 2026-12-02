@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 
-from askmydata.harness.models import Message
-from askmydata.llm.base import LLMError, LLMResponse, ToolSpec
+from askmydata.harness.models import Message, ToolSpec
+from askmydata.llm.base import LLMError, LLMResponse
 
 
 class MockAdapter:

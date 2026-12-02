@@ -9,12 +9,14 @@ from askmydata.harness.models import (
     AssistantMessage,
     Message,
     Observation,
+    Record,
     SessionState,
     TokenUsage,
     ToolCall,
     ToolMessage,
     UserMessage,
 )
+from askmydata.harness.tools import Tool, ToolError, ToolRegistry
 from askmydata.llm import LLMError, LLMResponse
 from askmydata.llm.mock import MockAdapter
 
@@ -23,7 +25,8 @@ ANSWER = AssistantMessage(content="There were 1532 orders.")
 
 def ask(*call_ids: str) -> AssistantMessage:
     """A model reply requesting one tool call per id."""
-    return AssistantMessage(tool_calls=tuple(ToolCall(id=i, name="run_sql") for i in call_ids))
+    calls = tuple(ToolCall(id=i, name="run_sql", arguments={"sql": i}) for i in call_ids)
+    return AssistantMessage(tool_calls=calls)
 
 
 def new_state() -> SessionState:
@@ -39,8 +42,16 @@ def scripted(*replies: AssistantMessage) -> MockAdapter:
     return MockAdapter([LLMResponse(message=r, usage=usage, model="mock") for r in replies])
 
 
+class SqlParams(Record):
+    sql: str
+
+
+class SqlOutput(Record):
+    value: str
+
+
 class ScriptedLoop(AgentLoop):
-    """The real loop and LLM adapter interface, with a mock model and fake tools."""
+    """The real loop, LLM adapter interface and tool registry, with a mock model and a fake tool."""
 
     def __init__(
         self,
@@ -49,22 +60,21 @@ class ScriptedLoop(AgentLoop):
         failing_calls: Sequence[str] = (),
     ) -> None:
         self.model = scripted(*replies)
-        super().__init__("test_agent", self.model, limits)
         self.failing_calls = failing_calls
         self.executed: list[str] = []
+        tool = Tool("run_sql", "Run a SQL query.", SqlParams, SqlOutput, "read_data", self._run_sql)
+        super().__init__("test_agent", self.model, ToolRegistry([tool]), limits)
 
     @property
     def seen(self) -> list[list[Message]]:
         """Messages sent to the model on each turn."""
         return [messages for messages, _ in self.model.calls]
 
-    async def _run_tool(self, call: ToolCall) -> Observation:
-        self.executed.append(call.id)
-        if call.id in self.failing_calls:
-            return Observation(
-                call_id=call.id, tool_name=call.name, status="error", error="no such table"
-            )
-        return Observation(call_id=call.id, tool_name=call.name, status="ok", output=call.id)
+    async def _run_sql(self, params: SqlParams) -> SqlOutput:
+        self.executed.append(params.sql)
+        if params.sql in self.failing_calls:
+            raise ToolError("no such table")
+        return SqlOutput(value=params.sql)
 
 
 # --- Stop conditions ---
@@ -166,7 +176,7 @@ def test_unexpected_exception_is_recorded_and_raised() -> None:
     state = new_state()
 
     with pytest.raises(LLMError, match="no scripted response left"):
-        asyncio.run(AgentLoop("test_agent", scripted()).run(state))
+        asyncio.run(AgentLoop("test_agent", scripted(), ToolRegistry()).run(state))
 
     assert state.stop_reason == "error"
     assert (state.iterations, state.llm_calls) == (1, 1)
@@ -174,7 +184,7 @@ def test_unexpected_exception_is_recorded_and_raised() -> None:
 
 def test_model_is_called_through_the_llm_adapter() -> None:
     model = scripted(ANSWER)
-    loop, state = AgentLoop("test_agent", model), new_state()
+    loop, state = AgentLoop("test_agent", model, ToolRegistry()), new_state()
 
     assert asyncio.run(loop.run(state)) == "final_answer"
 
@@ -182,13 +192,27 @@ def test_model_is_called_through_the_llm_adapter() -> None:
     assert state.usage == TokenUsage(input_tokens=10, output_tokens=2)
 
 
-def test_tool_placeholder_fails_until_the_registry_is_available() -> None:
-    loop = AgentLoop("test_agent", scripted())
+def test_tools_are_declared_to_the_model_and_run_through_the_registry() -> None:
+    loop, state = ScriptedLoop([ask("c1"), ANSWER]), new_state()
 
-    assert loop.agent == "test_agent"
+    assert asyncio.run(loop.run(state)) == "final_answer"
 
-    with pytest.raises(NotImplementedError, match="#7"):
-        asyncio.run(loop._run_tool(ToolCall(id="c1", name="run_sql")))
+    assert [tools for _, tools in loop.model.calls] == [loop.tools.specs()] * 2
+    assert [spec.name for spec in loop.tools.specs()] == ["run_sql"]
+    assert observations(state) == [
+        Observation(call_id="c1", tool_name="run_sql", status="ok", output={"value": "c1"})
+    ]
+
+
+def test_unknown_tool_is_sent_back_to_the_model() -> None:
+    call = ToolCall(id="c1", name="drop_table")
+    loop = ScriptedLoop([AssistantMessage(tool_calls=(call,)), ANSWER])
+    state = new_state()
+
+    assert asyncio.run(loop.run(state)) == "final_answer"
+
+    assert observations(state)[0].error == "Unknown tool 'drop_table'. Available tools: run_sql"
+    assert loop.executed == []
 
 
 # --- State and configuration ---

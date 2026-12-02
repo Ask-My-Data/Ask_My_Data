@@ -15,9 +15,10 @@ from askmydata.harness.models import (
     TokenUsage,
     ToolCall,
     ToolMessage,
+    ToolSpec,
     UserMessage,
 )
-from askmydata.llm.base import LLMError, LLMResponse, ToolSpec
+from askmydata.llm.base import LLMError, LLMResponse
 
 API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
