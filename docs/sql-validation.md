@@ -81,3 +81,22 @@ Validation is therefore not the only barrier. Connectors must:
 - connect with a read-only PostgreSQL role (#34) and a DuckDB connection without file or network
   access (#35);
 - enforce a timeout and a row limit (#36).
+
+DuckDB connections are opened with `connect_read_only`
+(`src/askmydata/connectors/restricted_duckdb.py`):
+
+- the database file is opened read-only;
+- queries can read the listed data files and no other file. Files are allowed one by one: allowing
+  a directory would also let queries write files into it (`COPY ... TO`, `EXPORT DATABASE`).
+  Symbolic links and missing files are refused when the connection is opened;
+- spilling to disk is turned off (`temp_directory` is empty): otherwise DuckDB allows writing into
+  `<database>.tmp/`. A query too large for memory fails instead (limits: #36);
+- no network access, no extension install or load, and the settings are locked so a query cannot
+  undo them, including memory and thread settings, which must be set before the lock (#36);
+- temporary tables and views are still allowed in memory, and they last as long as the connection or
+  cursor that created them.
+
+DuckDB shares one database object per file in a process: a second `connect_read_only` on the same
+file fails while the first is open. Open one connection per source and run each query on a new
+cursor (`connection.cursor()`), closed after use, so a temporary view cannot replace a table for
+later queries.
