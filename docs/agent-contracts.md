@@ -173,7 +173,7 @@ definitions. It returns `uncertain` when it cannot decide.
     ]
   },
   "query": {
-    "sql": "SELECT COUNT(DISTINCT customer_id) AS active_customers FROM orders WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01'",
+    "sql": "SELECT COUNT(DISTINCT customer_id) AS active_customers FROM ecommerce.orders WHERE order_date >= DATE '2025-01-01' AND order_date < DATE '2026-01-01'",
     "result": {"columns": ["active_customers"], "rows": [[840]]}
   },
   "analysis": "There were 840 active customers in 2025."
