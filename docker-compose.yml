@@ -1,0 +1,33 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-askmydata}
+      POSTGRES_USER: ${POSTGRES_USER:-askmydata}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - ./data:/data:ro
+      - ./docker/postgres/initdb:/docker-entrypoint-initdb.d:ro
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --host 127.0.0.1 --username \"$$POSTGRES_USER\" --dbname \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    build: .
+    environment:
+      - GEMINI_API_KEY
+      - GEMINI_MODEL
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # TODO(#53): run the API server instead of this placeholder, publish its port and add a healthcheck.
+    # The web interface is served by this service (#56).
+    command: ["askmydata", "version"]
+
+volumes:
+  postgres-data:
