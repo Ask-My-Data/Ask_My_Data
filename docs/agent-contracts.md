@@ -103,7 +103,7 @@ supervisor can split a question into several tasks and run them at the same time
     "data_source": "ecommerce",
     "tables": [
       {
-        "name": "orders",
+        "name": "ecommerce.orders",
         "columns": [
           {"name": "customer_id", "data_type": "integer", "nullable": false},
           {"name": "order_date", "data_type": "date", "nullable": false}
