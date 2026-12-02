@@ -41,3 +41,27 @@ jobs:
 
       - name: Dependency audit
         run: uv run --with pip-audit pip-audit --skip-editable
+
+  compose:
+    name: compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configure
+        run: cp .env.example .env
+
+      - name: Start database
+        run: docker compose up --detach --wait postgres
+
+      - name: Check datasets
+        run: ./docker/postgres/check-datasets.sh
+
+      - name: Build and run backend
+        run: docker compose run --rm backend
+
+      - name: Database logs
+        if: failure()
+        run: docker compose logs postgres
