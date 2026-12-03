@@ -154,7 +154,7 @@ class AgentLoop:
 
 
 def _without_provider_data(message: Message) -> Message:
-    """Provider data (Gemini thought signatures) is opaque and useless in a trace."""
+    """Provider data is opaque and useless in a trace."""
     if isinstance(message, AssistantMessage):
         return message.model_copy(update={"provider_data": None})
     return message
