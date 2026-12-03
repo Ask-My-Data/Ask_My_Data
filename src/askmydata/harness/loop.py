@@ -10,6 +10,8 @@ from collections.abc import Sequence
 
 from pydantic import Field
 
+from askmydata.harness.context import ContextExhaustedError, ContextLimits, fit_context
+from askmydata.harness.history import pending_calls
 from askmydata.harness.models import (
     AssistantMessage,
     Message,
@@ -18,20 +20,28 @@ from askmydata.harness.models import (
     SessionState,
     StopReason,
     TokenUsage,
+    ToolCall,
     ToolMessage,
 )
 from askmydata.harness.tools import ToolRegistry
 from askmydata.llm import LLMAdapter
 
+DEFAULT_MAX_ITERATIONS = 10
+"""Default number of model calls allowed to answer one question."""
+
+DEFAULT_MAX_TOOL_CALLS = 20
+"""Default number of tool calls allowed to answer one question."""
+
 
 class LoopLimits(Record):
-    """Limits for one run.
+    """Limits for one turn.
 
     An iteration is one model turn, which can request several tool calls.
     """
 
-    max_iterations: int = Field(default=10, ge=1)
-    max_tool_calls: int = Field(default=20, ge=0)
+    max_iterations: int = Field(default=DEFAULT_MAX_ITERATIONS, ge=1)
+    max_tool_calls: int = Field(default=DEFAULT_MAX_TOOL_CALLS, ge=0)
+    context: ContextLimits = Field(default_factory=ContextLimits)
 
 
 class AgentLoop:
@@ -59,11 +69,14 @@ class AgentLoop:
         try:
             stop_reason = await self._run_turns(state)
         except Exception:
-            state.stop_reason = "error"
+            # Keep the history valid for a follow-up question: every call gets an answer.
+            for call in pending_calls(state.messages):
+                state.messages.append(_not_executed(call, "the run stopped because of an error"))
+            state.finish("error")
             # TODO(#10): record ErrorPayload, then SessionEndedPayload, here.
             raise
 
-        state.stop_reason = stop_reason
+        state.finish(stop_reason)
         # TODO(#10): record SessionEndedPayload (stop reason and iterations) here.
         return stop_reason
 
@@ -71,10 +84,14 @@ class AgentLoop:
         while state.iterations < self.limits.max_iterations:
             state.iterations += 1
 
-            # 1. Ask the model what to do next.
-            # TODO(#9): make the messages fit in the context window here.
+            # 1. Ask the model what to do next, with a history that fits the context window.
+            try:
+                messages = fit_context(state.messages, self.tools.specs(), self.limits.context)
+            except ContextExhaustedError:
+                # TODO(#10): record the error message here.
+                return "context_exhausted"
             state.llm_calls += 1
-            reply, usage = await self._call_model(state.messages)
+            reply, usage = await self._call_model(messages)
             # TODO(#10): record LLMCallPayload (model, usage, duration) here.
             state.usage += usage
             state.messages.append(reply)
@@ -91,17 +108,11 @@ class AgentLoop:
                     state.tool_calls += 1
                     event = await self.tools.run(call)
                     # TODO(#10): record `event` (ToolCallPayload) in the event log here.
-                    observation = event.observation
+                    state.messages.append(ToolMessage(observation=event.observation))
                 else:
                     budget_exhausted = True
-                    observation = Observation(
-                        call_id=call.id,
-                        tool_name=call.name,
-                        status="error",
-                        error="not executed: tool call budget exhausted",
-                    )
+                    state.messages.append(_not_executed(call, "tool call budget exhausted"))
                     # TODO(#10): record the refused call here, as it never reaches the registry.
-                state.messages.append(ToolMessage(observation=observation))
 
             if budget_exhausted:
                 return "call_budget_exhausted"
@@ -111,3 +122,11 @@ class AgentLoop:
     async def _call_model(self, messages: Sequence[Message]) -> tuple[AssistantMessage, TokenUsage]:
         response = await self.llm.complete(messages, self.tools.specs())
         return response.message, response.usage
+
+
+def _not_executed(call: ToolCall, reason: str) -> ToolMessage:
+    """The answer to a call the loop did not run."""
+    observation = Observation(
+        call_id=call.id, tool_name=call.name, status="error", error=f"not executed: {reason}"
+    )
+    return ToolMessage(observation=observation)

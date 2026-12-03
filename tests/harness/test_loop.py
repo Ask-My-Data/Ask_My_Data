@@ -4,6 +4,8 @@ from collections.abc import Sequence
 import pytest
 from pydantic import ValidationError
 
+from askmydata.harness.context import OMITTED_OUTPUT, ContextLimits, estimate_tokens
+from askmydata.harness.history import check_history
 from askmydata.harness.loop import AgentLoop, LoopLimits
 from askmydata.harness.models import (
     AssistantMessage,
@@ -13,6 +15,7 @@ from askmydata.harness.models import (
     SessionState,
     TokenUsage,
     ToolCall,
+    ToolCallPayload,
     ToolMessage,
     UserMessage,
 )
@@ -180,6 +183,69 @@ def test_unexpected_exception_is_recorded_and_raised() -> None:
 
     assert state.stop_reason == "error"
     assert (state.iterations, state.llm_calls) == (1, 1)
+
+
+class FailingRegistry(ToolRegistry):
+    """A registry that fails unexpectedly on the second call of a turn."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.runs = 0
+
+    async def run(self, call: ToolCall) -> ToolCallPayload:
+        self.runs += 1
+        if self.runs == 2:
+            raise RuntimeError("registry crashed")
+        observation = Observation(call_id=call.id, tool_name=call.name, status="ok", output=1)
+        return ToolCallPayload(call=call, observation=observation, duration_ms=0)
+
+
+def test_calls_left_unanswered_by_an_exception_get_an_error_observation() -> None:
+    state = new_state()
+    loop = AgentLoop("test_agent", scripted(ask("c1", "c2", "c3")), FailingRegistry())
+
+    with pytest.raises(RuntimeError, match="registry crashed"):
+        asyncio.run(loop.run(state))
+
+    assert state.stop_reason == "error"
+    assert [(o.call_id, o.status, o.error) for o in observations(state)] == [
+        ("c1", "ok", None),
+        ("c2", "error", "not executed: the run stopped because of an error"),
+        ("c3", "error", "not executed: the run stopped because of an error"),
+    ]
+    check_history(state.messages)
+
+
+# --- Context window ---
+
+
+def test_stops_when_the_context_cannot_fit() -> None:
+    limits = LoopLimits(context=ContextLimits(max_tokens=5, reserved_output_tokens=0))
+    loop, state = ScriptedLoop([ANSWER], limits), new_state()
+
+    assert asyncio.run(loop.run(state)) == "context_exhausted"
+
+    assert state.stop_reason == "context_exhausted"
+    assert (loop.seen, state.llm_calls) == ([], 0)
+
+
+def test_model_receives_a_view_that_fits_and_the_state_keeps_everything() -> None:
+    replies = [ask("c" * 400), ask("d"), ANSWER]  # the first output echoes 400 characters
+    # Measure what the last model call receives without a limit, then allow 1 token less.
+    unlimited = ScriptedLoop(replies)
+    asyncio.run(unlimited.run(new_state()))
+    needed = sum(estimate_tokens(item) for item in [*unlimited.seen[-1], *unlimited.tools.specs()])
+    limits = LoopLimits(context=ContextLimits(max_tokens=needed - 1, reserved_output_tokens=0))
+    loop, state = ScriptedLoop(replies, limits), new_state()
+
+    assert asyncio.run(loop.run(state)) == "final_answer"
+
+    assert observations(state)[0].output == {"value": "c" * 400}  # full history kept
+    last_view = loop.seen[-1]
+    assert len(last_view) == len(state.messages) - 1  # everything but the final answer
+    assert isinstance(last_view[2], ToolMessage)
+    assert last_view[2].observation.output == OMITTED_OUTPUT  # older output shortened
+    assert last_view[-1] == state.messages[-2]  # latest group kept
 
 
 def test_model_is_called_through_the_llm_adapter() -> None:
