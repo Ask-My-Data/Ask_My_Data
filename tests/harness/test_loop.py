@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Sequence
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -9,18 +10,27 @@ from askmydata.harness.history import check_history
 from askmydata.harness.loop import AgentLoop, LoopLimits
 from askmydata.harness.models import (
     AssistantMessage,
+    ErrorPayload,
+    Event,
+    EventPayload,
+    LLMCallPayload,
     Message,
     Observation,
+    ProviderData,
     Record,
+    SessionEndedPayload,
+    SessionStartedPayload,
     SessionState,
     TokenUsage,
     ToolCall,
     ToolCallPayload,
     ToolMessage,
+    ToolSpec,
     UserMessage,
 )
 from askmydata.harness.tools import Tool, ToolError, ToolRegistry
-from askmydata.llm import LLMError, LLMResponse
+from askmydata.harness.trace import EventLog
+from askmydata.llm import LLMAdapter, LLMError, LLMResponse
 from askmydata.llm.mock import MockAdapter
 
 ANSWER = AssistantMessage(content="There were 1532 orders.")
@@ -30,6 +40,24 @@ def ask(*call_ids: str) -> AssistantMessage:
     """A model reply requesting one tool call per id."""
     calls = tuple(ToolCall(id=i, name="run_sql", arguments={"sql": i}) for i in call_ids)
     return AssistantMessage(tool_calls=calls)
+
+
+@pytest.fixture(autouse=True)
+def in_tmp_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+
+
+def new_trace(environ: dict[str, str] | None = None) -> EventLog:
+    return EventLog(environ=environ or {})
+
+
+def plain_loop(llm: LLMAdapter) -> AgentLoop:
+    """The real loop with no tools."""
+    return AgentLoop("test_agent", llm, ToolRegistry(), new_trace())
+
+
+def trace_text(state: SessionState) -> str:
+    return Path("traces", f"{state.id}.jsonl").read_text()
 
 
 def new_state() -> SessionState:
@@ -61,12 +89,15 @@ class ScriptedLoop(AgentLoop):
         replies: Sequence[AssistantMessage],
         limits: LoopLimits | None = None,
         failing_calls: Sequence[str] = (),
+        trace: EventLog | None = None,
     ) -> None:
         self.model = scripted(*replies)
         self.failing_calls = failing_calls
         self.executed: list[str] = []
         tool = Tool("run_sql", "Run a SQL query.", SqlParams, SqlOutput, "read_data", self._run_sql)
-        super().__init__("test_agent", self.model, ToolRegistry([tool]), limits)
+        super().__init__(
+            "test_agent", self.model, ToolRegistry([tool]), trace or new_trace(), limits
+        )
 
     @property
     def seen(self) -> list[list[Message]]:
@@ -179,7 +210,7 @@ def test_unexpected_exception_is_recorded_and_raised() -> None:
     state = new_state()
 
     with pytest.raises(LLMError, match="no scripted response left"):
-        asyncio.run(AgentLoop("test_agent", scripted(), ToolRegistry()).run(state))
+        asyncio.run(plain_loop(scripted()).run(state))
 
     assert state.stop_reason == "error"
     assert (state.iterations, state.llm_calls) == (1, 1)
@@ -202,7 +233,7 @@ class FailingRegistry(ToolRegistry):
 
 def test_calls_left_unanswered_by_an_exception_get_an_error_observation() -> None:
     state = new_state()
-    loop = AgentLoop("test_agent", scripted(ask("c1", "c2", "c3")), FailingRegistry())
+    loop = AgentLoop("test_agent", scripted(ask("c1", "c2", "c3")), FailingRegistry(), new_trace())
 
     with pytest.raises(RuntimeError, match="registry crashed"):
         asyncio.run(loop.run(state))
@@ -214,6 +245,17 @@ def test_calls_left_unanswered_by_an_exception_get_an_error_observation() -> Non
         ("c3", "error", "not executed: the run stopped because of an error"),
     ]
     check_history(state.messages)
+    recorded = [event.payload for event in events(loop, state)]
+    assert [payload.type for payload in recorded] == [
+        "session_started",
+        "llm_call",
+        "tool_call",  # c1, recorded before the crash
+        "error",
+        "tool_call",  # c2 and c3, answered after the crash
+        "tool_call",
+        "session_ended",
+    ]
+    assert [p.call.id for p in recorded if isinstance(p, ToolCallPayload)] == ["c1", "c2", "c3"]
 
 
 # --- Context window ---
@@ -227,6 +269,11 @@ def test_stops_when_the_context_cannot_fit() -> None:
 
     assert state.stop_reason == "context_exhausted"
     assert (loop.seen, state.llm_calls) == ([], 0)
+    _, error, ended = (event.payload for event in events(loop, state))
+    assert isinstance(error, ErrorPayload)
+    assert error.error_type == "ContextExhaustedError"
+    assert "budget" in error.message
+    assert ended == SessionEndedPayload(stop_reason="context_exhausted", iterations=1)
 
 
 def test_model_receives_a_view_that_fits_and_the_state_keeps_everything() -> None:
@@ -250,7 +297,7 @@ def test_model_receives_a_view_that_fits_and_the_state_keeps_everything() -> Non
 
 def test_model_is_called_through_the_llm_adapter() -> None:
     model = scripted(ANSWER)
-    loop, state = AgentLoop("test_agent", model, ToolRegistry()), new_state()
+    loop, state = plain_loop(model), new_state()
 
     assert asyncio.run(loop.run(state)) == "final_answer"
 
@@ -309,3 +356,159 @@ def test_continuing_a_run_does_not_reset_its_limits() -> None:
 def test_invalid_limits_are_rejected(limits: dict[str, int]) -> None:
     with pytest.raises(ValidationError, match="greater_than_equal"):
         LoopLimits.model_validate(limits)
+
+
+def events(loop: AgentLoop, state: SessionState) -> list[Event]:
+    return loop.trace.load(state.id)
+
+
+def test_every_step_is_recorded_in_order() -> None:
+    loop, state = ScriptedLoop([ask("c1"), ANSWER]), new_state()
+
+    asyncio.run(loop.run(state))
+
+    recorded = events(loop, state)
+    assert [event.type for event in recorded] == [
+        "session_started",
+        "llm_call",
+        "tool_call",
+        "llm_call",
+        "session_ended",
+    ]
+    assert {(event.session_id, event.actor) for event in recorded} == {(state.id, "test_agent")}
+    started, first_call, tool_call, last_call, ended = (event.payload for event in recorded)
+    assert isinstance(started, SessionStartedPayload)
+    assert started.messages == (UserMessage(content="How many orders?"),)
+    assert isinstance(first_call, LLMCallPayload)
+    assert (first_call.model, first_call.reply) == ("mock", ask("c1"))
+    assert isinstance(tool_call, ToolCallPayload)
+    assert tool_call.observation.output == {"value": "c1"}
+    assert isinstance(last_call, LLMCallPayload)
+    assert last_call.reply == ANSWER
+    assert ended == SessionEndedPayload(stop_reason="final_answer", iterations=2)
+
+
+def test_provider_data_is_not_recorded() -> None:
+    reply = ANSWER.model_copy(update={"provider_data": ProviderData(provider="gemini", data="x")})
+    loop, state = ScriptedLoop([reply]), new_state()
+
+    asyncio.run(loop.run(state))
+
+    llm_call = events(loop, state)[1].payload
+    assert isinstance(llm_call, LLMCallPayload)
+    assert llm_call.reply == ANSWER
+
+
+def test_refused_calls_are_recorded() -> None:
+    loop = ScriptedLoop([ask("c1", "c2"), ANSWER], LoopLimits(max_tool_calls=1))
+    state = new_state()
+
+    asyncio.run(loop.run(state))
+
+    tool_calls = [e.payload for e in events(loop, state) if isinstance(e.payload, ToolCallPayload)]
+    refused = tool_calls[1]
+    assert (refused.call.id, refused.observation.error, refused.duration_ms) == (
+        "c2",
+        "not executed: tool call budget exhausted",
+        0,
+    )
+
+
+def test_llm_errors_are_recorded_with_their_message() -> None:
+    loop, state = plain_loop(scripted()), new_state()
+
+    with pytest.raises(LLMError):
+        asyncio.run(loop.run(state))
+
+    recorded = [event.payload for event in events(loop, state)]
+    assert [payload.type for payload in recorded] == ["session_started", "error", "session_ended"]
+    assert recorded[1] == ErrorPayload(
+        error_type="LLMError", message="Mock adapter has no scripted response left"
+    )
+    assert recorded[2] == SessionEndedPayload(stop_reason="error", iterations=1)
+
+
+class LeakingAdapter:
+    async def complete(
+        self, messages: Sequence[Message], tools: Sequence[ToolSpec] = ()
+    ) -> LLMResponse:
+        raise RuntimeError("row 42: alice@example.com, card 4111111111111111")
+
+
+def test_other_errors_are_recorded_without_their_message() -> None:
+    loop, state = plain_loop(LeakingAdapter()), new_state()
+
+    with pytest.raises(RuntimeError):
+        asyncio.run(loop.run(state))
+
+    assert events(loop, state)[1].payload == ErrorPayload(error_type="RuntimeError", message="")
+    assert "alice" not in trace_text(state)
+
+
+class BrokenTrace(EventLog):
+    """Fails on the given event types, like a full disk."""
+
+    def __init__(self, failing: set[str]) -> None:
+        super().__init__(environ={})
+        self.failing = failing
+
+    def record(self, session_id: str, actor: str, payload: EventPayload) -> Event:
+        if payload.type in self.failing:
+            raise OSError("disk full")
+        return super().record(session_id, actor, payload)
+
+
+@pytest.mark.parametrize(
+    ("replies", "failing", "raised"),
+    [
+        ([ANSWER], {"llm_call"}, OSError),
+        ([ANSWER], {"llm_call", "error"}, OSError),
+        ([ANSWER], {"session_started"}, OSError),
+        ([], {"error", "session_ended"}, LLMError),
+    ],
+)
+def test_a_failing_trace_never_hides_the_error_or_leaves_the_session_open(
+    replies: list[AssistantMessage], failing: set[str], raised: type[Exception]
+) -> None:
+    loop = ScriptedLoop(replies, trace=BrokenTrace(failing))
+    state = new_state()
+
+    with pytest.raises(raised):
+        asyncio.run(loop.run(state))
+
+    assert state.stop_reason == "error"
+
+
+def test_continuing_a_run_does_not_record_a_second_start() -> None:
+    loop, state = ScriptedLoop([ANSWER]), new_state()
+    state.iterations = 1
+
+    asyncio.run(loop.run(state))
+
+    assert [event.type for event in events(loop, state)] == ["llm_call", "session_ended"]
+
+
+def test_secrets_never_reach_the_trace() -> None:
+    value = "hunter2-reader-value"
+    call = ToolCall(id="c1", name="run_sql", arguments={"sql": f"SELECT '{value}'"})
+    loop = ScriptedLoop(
+        [AssistantMessage(tool_calls=(call,)), ANSWER], trace=new_trace({"PGPASSWORD": value})
+    )
+    state = new_state()
+
+    asyncio.run(loop.run(state))
+
+    assert value in str(state.messages)
+    assert value not in trace_text(state)
+
+
+def test_provider_data_of_earlier_turns_is_not_recorded() -> None:
+    earlier = ANSWER.model_copy(update={"provider_data": ProviderData(provider="gemini", data="x")})
+    loop, state = ScriptedLoop([ANSWER]), new_state()
+    state.messages.append(earlier)
+
+    asyncio.run(loop.run(state))
+
+    started = events(loop, state)[0].payload
+    assert isinstance(started, SessionStartedPayload)
+    assert started.messages[-1] == ANSWER

@@ -85,6 +85,6 @@ already, and stored as JSON in the observation.
 ## Trace
 
 The registry can be shared by several sessions at once, so it does not write to the event log
-itself. The loop receives the `ToolCallPayload` of each call; recording it is part of the event
-log (#10). Calls refused because the tool call budget is exhausted never reach the registry: the
-loop creates their observation.
+itself. The loop records the `ToolCallPayload` of each call in the event log
+([traces.md](traces.md)). Calls refused because the tool call budget is exhausted never reach the
+registry: the loop creates their observation and records it too.

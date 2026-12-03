@@ -27,7 +27,8 @@ from askmydata.harness.sessions import (
     SessionStore,
 )
 from askmydata.harness.tools import ToolRegistry
-from askmydata.llm import LLMError, LLMResponse
+from askmydata.harness.trace import EventLog
+from askmydata.llm import LLMAdapter, LLMError, LLMResponse
 from askmydata.llm.mock import MockAdapter
 
 PROMPT = "You answer questions about data."
@@ -38,11 +39,19 @@ def reply(content: str) -> LLMResponse:
     return LLMResponse(message=message, usage=TokenUsage(input_tokens=10), model="mock")
 
 
+@pytest.fixture(autouse=True)
+def in_tmp_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Traces are written to the working directory: keep them out of the repository."""
+    monkeypatch.chdir(tmp_path)
+
+
+def new_loop(model: LLMAdapter) -> AgentLoop:
+    return AgentLoop("agent", model, ToolRegistry(), EventLog(environ={}))
+
+
 def manager(*answers: str, store: SessionStore | None = None) -> SessionManager:
     model = MockAdapter([reply(a) for a in answers])
-    return SessionManager(
-        store or InMemorySessionStore(), AgentLoop("agent", model, ToolRegistry())
-    )
+    return SessionManager(store or InMemorySessionStore(), new_loop(model))
 
 
 def model_calls(sessions: SessionManager) -> list[list[Message]]:
@@ -165,7 +174,7 @@ def test_resume_needs_an_interrupted_turn() -> None:
 
 def test_busy_session_refuses_other_operations() -> None:
     model = BlockingModel()
-    sessions = SessionManager(InMemorySessionStore(), AgentLoop("agent", model, ToolRegistry()))
+    sessions = SessionManager(InMemorySessionStore(), new_loop(model))
     session_id = sessions.create(PROMPT).id
     other_id = sessions.create(PROMPT).id
 

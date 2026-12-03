@@ -164,6 +164,7 @@ StopReason = Literal[
 class SessionStartedPayload(Record):
     type: Literal["session_started"] = "session_started"
     agent: NonEmptyStr
+    messages: tuple[Message, ...]
 
 
 class LLMCallPayload(Record):
@@ -171,6 +172,7 @@ class LLMCallPayload(Record):
     model: NonEmptyStr
     usage: TokenUsage
     duration_ms: float = Field(ge=0)
+    reply: AssistantMessage
 
 
 class ToolCallPayload(Record):
