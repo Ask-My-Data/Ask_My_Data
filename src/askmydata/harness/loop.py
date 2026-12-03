@@ -111,7 +111,6 @@ class AgentLoop:
         while state.iterations < self.limits.max_iterations:
             state.iterations += 1
 
-            # 1. Ask the model what to do next, with a history that fits the context window.
             try:
                 messages = fit_context(state.messages, self.tools.specs(), self.limits.context)
             except ContextExhaustedError as error:
@@ -135,12 +134,9 @@ class AgentLoop:
             state.usage += response.usage
             state.messages.append(reply)
 
-            # 2. No tool calls: this is the final answer.
             if reply.is_final:
                 return "final_answer"
 
-            # 3. Add one observation for every call, even those over the budget: a call
-            #    without a result would leave the conversation incomplete.
             budget_exhausted = False
             for call in reply.tool_calls:
                 if state.tool_calls < self.limits.max_tool_calls:
