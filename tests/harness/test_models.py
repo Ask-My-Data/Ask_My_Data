@@ -48,11 +48,12 @@ MESSAGES: list[Message] = [
 ]
 
 PAYLOADS: list[EventPayload] = [
-    SessionStartedPayload(agent="sql_analyst"),
+    SessionStartedPayload(agent="sql_analyst", messages=(UserMessage(content="Orders?"),)),
     LLMCallPayload(
         model="some-model",
         usage=TokenUsage(input_tokens=812, output_tokens=45),
         duration_ms=640.5,
+        reply=AssistantMessage(content="There were 1532 orders."),
     ),
     ToolCallPayload(call=CALL, observation=OK, duration_ms=35),
     ToolCallPayload(call=CALL, observation=FAILED, duration_ms=35),
@@ -210,7 +211,7 @@ def test_naive_timestamp_is_rejected() -> None:
             timestamp=datetime(2026, 11, 23, 12, 0),
             session_id="s_1",
             actor="a",
-            payload=SessionStartedPayload(agent="a"),
+            payload=SessionStartedPayload(agent="a", messages=()),
         )
 
 

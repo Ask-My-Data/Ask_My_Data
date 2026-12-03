@@ -241,3 +241,6 @@ coverage/
 
 # claude config
 CLAUDE.md
+
+# Session traces (data seen by the model)
+traces/

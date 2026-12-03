@@ -24,6 +24,7 @@ API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 PROVIDER = "gemini"
 FINISHED_STATUSES = ("completed", "requires_action")
+MAX_MESSAGE = 200
 
 
 class GeminiAdapter:
@@ -66,7 +67,7 @@ class GeminiAdapter:
         try:
             return parse_response(response.json(), self.model)
         except (KeyError, TypeError, ValueError, ValidationError) as error:
-            raise LLMError(f"Malformed Gemini response: {error}") from error
+            raise LLMError(f"Malformed Gemini response: {describe(error)}") from error
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -145,7 +146,7 @@ def declare_tool(tool: ToolSpec) -> dict[str, Any]:
 def parse_response(data: dict[str, Any], model: str) -> LLMResponse:
     status = data["status"]
     if status not in FINISHED_STATUSES:
-        raise LLMError(f"Gemini did not finish its reply (status: {status})")
+        raise LLMError(f"Gemini did not finish its reply (status: {str(status)[:40]})")
     steps = data["steps"]
     texts: list[str] = []
     tool_calls: list[ToolCall] = []
@@ -158,7 +159,7 @@ def parse_response(data: dict[str, Any], model: str) -> LLMResponse:
             )
     content = "".join(texts)
     if not content and not tool_calls:
-        raise LLMError(f"Gemini returned no text and no tool call (status: {status})")
+        raise LLMError(f"Gemini returned no text and no tool call (status: {str(status)[:40]})")
     usage = data["usage"]
     return LLMResponse(
         message=AssistantMessage(
@@ -175,7 +176,20 @@ def parse_response(data: dict[str, Any], model: str) -> LLMResponse:
 
 
 def error_message(response: httpx.Response) -> str:
+    """The API's own error message, shortened. The raw body is never quoted: it may echo data."""
     try:
-        return str(response.json()["error"]["message"])
+        return str(response.json()["error"]["message"])[:MAX_MESSAGE]
     except (ValueError, KeyError, TypeError):
-        return response.text
+        return "no error message"
+
+
+def describe(error: Exception) -> str:
+    """Where the response is malformed, without quoting it: it may contain data."""
+    if isinstance(error, ValidationError):
+        return "; ".join(
+            f"{'.'.join(map(str, item['loc']))}: {item['type']}"
+            for item in error.errors(include_input=False, include_url=False)
+        )[:MAX_MESSAGE]
+    if isinstance(error, KeyError):
+        return f"missing field {str(error)[:MAX_MESSAGE]}"
+    return type(error).__name__

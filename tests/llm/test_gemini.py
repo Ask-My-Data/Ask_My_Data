@@ -230,3 +230,30 @@ def test_from_env_requires_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     with pytest.raises(LLMError):
         GeminiAdapter.from_env()
+
+
+def test_raw_error_bodies_are_never_quoted() -> None:
+    with pytest.raises(LLMError) as caught:
+        complete(502, "<html>row: alice@example.com</html>")
+
+    assert str(caught.value) == "Gemini returned HTTP 502: no error message"
+
+
+def test_api_error_messages_are_shortened() -> None:
+    with pytest.raises(LLMError) as caught:
+        complete(503, {"error": {"message": "x" * 1000}})
+
+    assert len(str(caught.value)) < 250
+
+
+def test_malformed_responses_are_described_without_their_content() -> None:
+    step = {"type": "function_call", "id": "c1", "name": "run_sql"}
+    steps = [
+        {**step, "arguments": {"email": "alice@example.com"}},
+        {**step, "arguments": {"email": "bob@example.com"}},
+    ]
+
+    with pytest.raises(LLMError, match="Malformed") as caught:
+        complete(200, {**TOOL_CALL_ANSWER, "steps": steps})
+
+    assert "example.com" not in str(caught.value)
