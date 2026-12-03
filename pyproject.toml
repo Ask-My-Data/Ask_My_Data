@@ -5,6 +5,7 @@ description = "Multi-agent engine to query structured data in natural language"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "duckdb>=2.0.1",
     "httpx>=0.29.0",
     "pydantic>=2.9",
     "sqlglot>=30.36.0",
@@ -26,7 +27,7 @@ target-version = "py312"
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "S", "N"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "S608"]
 "src/askmydata/datasets/**" = ["S311"]
 
 [tool.mypy]

@@ -5,6 +5,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-askmydata}
       POSTGRES_USER: ${POSTGRES_USER:-askmydata}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_READER_USER: ${POSTGRES_READER_USER:-askmydata_reader}
+      POSTGRES_READER_PASSWORD: ${POSTGRES_READER_PASSWORD:?Set POSTGRES_READER_PASSWORD in .env}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -20,8 +22,13 @@ services:
   backend:
     build: .
     environment:
-      - GEMINI_API_KEY
-      - GEMINI_MODEL
+      GEMINI_API_KEY:
+      GEMINI_MODEL:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-askmydata}
+      PGUSER: ${POSTGRES_READER_USER:-askmydata_reader}
+      PGPASSWORD: ${POSTGRES_READER_PASSWORD:?Set POSTGRES_READER_PASSWORD in .env}
     depends_on:
       postgres:
         condition: service_healthy
