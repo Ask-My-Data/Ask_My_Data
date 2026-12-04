@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Sequence
 
 from pydantic import Field
 
+from askmydata.harness.context import ContextExhaustedError, ContextLimits, fit_context
+from askmydata.harness.history import pending_calls
 from askmydata.harness.models import (
     AssistantMessage,
+    ErrorPayload,
     EventPayload,
     LLMCallPayload,
     Message,
@@ -22,6 +26,7 @@ from askmydata.harness.models import (
     SessionStartedPayload,
     SessionState,
     StopReason,
+    ToolCall,
     ToolCallPayload,
     ToolMessage,
 )
@@ -31,15 +36,22 @@ from askmydata.llm import LLMAdapter
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_MAX_ITERATIONS = 10
+"""Default number of model calls allowed to answer one question."""
+
+DEFAULT_MAX_TOOL_CALLS = 20
+"""Default number of tool calls allowed to answer one question."""
+
 
 class LoopLimits(Record):
-    """Limits for one run.
+    """Limits for one turn.
 
     An iteration is one model turn, which can request several tool calls.
     """
 
-    max_iterations: int = Field(default=10, ge=1)
-    max_tool_calls: int = Field(default=20, ge=0)
+    max_iterations: int = Field(default=DEFAULT_MAX_ITERATIONS, ge=1)
+    max_tool_calls: int = Field(default=DEFAULT_MAX_TOOL_CALLS, ge=0)
+    context: ContextLimits = Field(default_factory=ContextLimits)
 
 
 class AgentLoop:
@@ -74,11 +86,22 @@ class AgentLoop:
                 self._record(state, SessionStartedPayload(agent=self.agent, messages=messages))
             stop_reason = await self._run_turns(state)
         except Exception as error:
-            state.stop_reason = "error"
-            self._record_failure(state, error)
+            # Keep the history valid for a follow-up question: every call gets an answer.
+            unanswered = [
+                ToolCallPayload(
+                    call=call,
+                    observation=_not_executed(call, "the run stopped because of an error"),
+                    duration_ms=0,
+                )
+                for call in pending_calls(state.messages)
+            ]
+            for event in unanswered:
+                state.messages.append(ToolMessage(observation=event.observation))
+            state.finish("error")
+            self._record_failure(state, error, unanswered)
             raise
 
-        state.stop_reason = stop_reason
+        state.finish(stop_reason)
         self._record(
             state, SessionEndedPayload(stop_reason=stop_reason, iterations=state.iterations)
         )
@@ -88,11 +111,16 @@ class AgentLoop:
         while state.iterations < self.limits.max_iterations:
             state.iterations += 1
 
-            # 1. Ask the model what to do next.
-            # TODO(#9): make the messages fit in the context window here.
+            try:
+                messages = fit_context(state.messages, self.tools.specs(), self.limits.context)
+            except ContextExhaustedError as error:
+                # The message only holds token counts, so it is safe to keep in the trace.
+                payload = ErrorPayload(error_type=type(error).__name__, message=str(error))
+                self._record(state, payload)
+                return "context_exhausted"
             state.llm_calls += 1
             start = time.perf_counter()
-            response = await self.llm.complete(state.messages, self.tools.specs())
+            response = await self.llm.complete(messages, self.tools.specs())
             reply = response.message
             self._record(
                 state,
@@ -106,12 +134,9 @@ class AgentLoop:
             state.usage += response.usage
             state.messages.append(reply)
 
-            # 2. No tool calls: this is the final answer.
             if reply.is_final:
                 return "final_answer"
 
-            # 3. Add one observation for every call, even those over the budget: a call
-            #    without a result would leave the conversation incomplete.
             budget_exhausted = False
             for call in reply.tool_calls:
                 if state.tool_calls < self.limits.max_tool_calls:
@@ -120,12 +145,7 @@ class AgentLoop:
                     observation = event.observation
                 else:
                     budget_exhausted = True
-                    observation = Observation(
-                        call_id=call.id,
-                        tool_name=call.name,
-                        status="error",
-                        error="not executed: tool call budget exhausted",
-                    )
+                    observation = _not_executed(call, "tool call budget exhausted")
                     event = ToolCallPayload(call=call, observation=observation, duration_ms=0)
                 self._record(state, event)
                 state.messages.append(ToolMessage(observation=observation))
@@ -135,10 +155,14 @@ class AgentLoop:
 
         return "max_iterations"
 
-    def _record_failure(self, state: SessionState, error: Exception) -> None:
+    def _record_failure(
+        self, state: SessionState, error: Exception, unanswered: Sequence[ToolCallPayload]
+    ) -> None:
         """Best effort: a trace that cannot be written must not hide the original error."""
         try:
             self._record(state, error_payload(error))
+            for event in unanswered:
+                self._record(state, event)
             self._record(
                 state, SessionEndedPayload(stop_reason="error", iterations=state.iterations)
             )
@@ -151,6 +175,13 @@ class AgentLoop:
 
     def _record(self, state: SessionState, payload: EventPayload) -> None:
         self.trace.record(state.id, self.agent, payload)
+
+
+def _not_executed(call: ToolCall, reason: str) -> Observation:
+    """The answer to a call the loop did not run."""
+    return Observation(
+        call_id=call.id, tool_name=call.name, status="error", error=f"not executed: {reason}"
+    )
 
 
 def _without_provider_data(message: Message) -> Message:

@@ -23,14 +23,17 @@ Event types:
 
 | `payload.type` | Recorded when | Main fields |
 |---|---|---|
-| `session_started` | A new run starts (not when an unfinished run continues) | `agent`, `messages` (system prompt and question) |
+| `session_started` | A run starts: each question (turn) of the session, or an interrupted turn run again (not when an unfinished run continues) | `agent`, `messages` (the history so far: system prompt, earlier turns and the new question) |
 | `llm_call` | The model replied | `model`, `usage` (tokens), `duration_ms`, `reply` (text and tool calls) |
 | `tool_call` | A tool call was executed or refused | `call` (tool, arguments), `observation` (output or error), `duration_ms` |
 | `error` | The run failed | `error_type`, `message` |
 | `session_ended` | The run stopped | `stop_reason`, `iterations` |
 
 A refused call (tool call budget exhausted) is a `tool_call` with an `error` observation and a
-duration of 0. A failed run ends with `error`, then `session_ended` with `stop_reason: "error"`.
+duration of 0. A failed run ends with `error`, then a `tool_call` with an `error` observation for
+each call it left without an answer, then `session_ended` with `stop_reason: "error"`. When the
+history cannot fit the context window (ADR 0002), the run ends with an `error` event
+(`ContextExhaustedError`), then `session_ended` with `stop_reason: "context_exhausted"`.
 If the trace itself cannot be written while recording a failure (full disk, for example), the
 original error is still raised and the session is still marked as failed; the trace error is only
 logged by type.
@@ -68,7 +71,8 @@ in the connection settings, read-only accounts that cannot read them).
 - If masking makes an event invalid (for example two tool call ids that become identical), the
   event is replaced by an `error` event with `error_type: "RedactionError"` and no content.
 - Secrets that are encoded (base64, hexadecimal…) or split are not detected.
-- `error` events keep the message only for LLM adapter errors (`LLMError`), cut to 200 characters.
+- `error` events keep the message only for LLM adapter errors (`LLMError`), cut to 200 characters,
+  and for `ContextExhaustedError`, whose message only holds token counts.
   The Gemini adapter never quotes a raw response body or the content of a malformed response, only
   the API's own error message or the location of the problem. For any other exception only its type
   is kept: its message may quote data or driver messages.
