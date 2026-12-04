@@ -1,4 +1,5 @@
 import asyncio
+import stat
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -247,14 +248,17 @@ def test_file_store_rejects_a_corrupted_history(tmp_path: Path) -> None:
         store.load(state.id)
 
 
-def test_file_store_writes_one_file_per_session(tmp_path: Path) -> None:
-    store = JsonFileSessionStore(tmp_path)
+def test_file_store_writes_one_owner_only_file_per_session(tmp_path: Path) -> None:
+    store = JsonFileSessionStore(tmp_path / "sessions")
     state = stored_session()
 
     store.save(state)
     store.save(state)
 
-    assert [p.name for p in tmp_path.iterdir()] == [f"{state.id}.json"]
+    files = list(store.directory.iterdir())
+    assert [p.name for p in files] == [f"{state.id}.json"]
+    assert stat.S_IMODE(store.directory.stat().st_mode) == 0o700
+    assert stat.S_IMODE(files[0].stat().st_mode) == 0o600
 
 
 @pytest.mark.parametrize("session_id", ["../secret", "s_123", "s_" + "0" * 32 + ".json", ""])

@@ -7,7 +7,6 @@ model. The manager refuses to work on a session that is already in use in this p
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -17,6 +16,7 @@ from typing import Protocol
 from askmydata.harness.history import check_history
 from askmydata.harness.loop import AgentLoop
 from askmydata.harness.models import SessionState, SystemMessage
+from askmydata.private_files import write_private
 
 SESSION_ID_PATTERN = re.compile(r"s_[0-9a-f]{32}")
 
@@ -69,19 +69,13 @@ class InMemorySessionStore:
 
 
 class JsonFileSessionStore:
-    """One `<session id>.json` file per session in `directory`."""
+    """One `<session id>.json` file per session in `directory`, readable by its owner only."""
 
     def __init__(self, directory: Path) -> None:
         self.directory = directory
 
     def save(self, state: SessionState) -> None:
-        path = self._path(state.id)
-        data = _dump(state)
-        self.directory.mkdir(parents=True, exist_ok=True)
-
-        temporary = path.with_suffix(".tmp")
-        temporary.write_text(data, encoding="utf-8")
-        os.replace(temporary, path)
+        write_private(self._path(state.id), _dump(state))
 
     def load(self, session_id: str) -> SessionState:
         try:

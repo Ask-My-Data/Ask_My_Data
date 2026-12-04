@@ -42,25 +42,34 @@ configurable token budget. ADR 0001 left two points to session management: in-pl
    store: one `<session id>.json` per session, written to a temporary file and then renamed so a
    crash never leaves half a file. The id must match `s_<32 hex>`, so a user-supplied id cannot
    reach another path. A database store can be added later (#50) without other changes.
-6. **Resume from the start of the turn.** `SessionManager.ask` saves the session after
+   Session files hold questions, SQL and data rows, so they are private like traces
+   (`askmydata.private_files`): directory 700, files 600, and the temporary file is created with
+   `O_EXCL`, so a planted file or symlink is never written through.
+6. **Sessions are not masked**, unlike traces. A session is the conversation sent back to the
+   model on every follow-up, not a log: masking would change what the model reads (redaction
+   hides more than secrets, for example SQL literals) and could alter tool-call arguments and
+   `provider_data`, which the provider expects back unchanged. Secrets must not reach a session
+   in the first place: the model and the tools never see them (`docs/traces.md`). The protection
+   of session files is their permissions.
+7. **Resume from the start of the turn.** `SessionManager.ask` saves the session after
    `start_turn` and again when the run ends. If the process stops in between, the saved session
    has a turn in progress and `resume` runs it again from its start. Repeating a turn's model
    and tool calls is acceptable: tools are read-only, and crashes are rare.
-7. **A session is used by one operation at a time.** The manager keeps the IDs of busy sessions
+8. **A session is used by one operation at a time.** The manager keeps the IDs of busy sessions
    and refuses (`SessionBusyError`) any other operation on them instead of queueing it. The
    check and the update happen without an `await` in between, so they cannot interleave. The
    busy state is not saved: a crash cannot leave a session locked.
 
 ### Context window
 
-8. **The history is never modified to fit; a smaller view is sent.** Before each model call,
+9. **The history is never modified to fit; a smaller view is sent.** Before each model call,
    `fit_context(messages, tools, limits)` returns the messages to send. The session keeps the
    full history for resuming and inspection.
-9. **Tokens are estimated, not counted by the provider**: about 4 characters per token of the
-   message JSON, plus 4 tokens per message. This needs no model call, behaves the same in tests
-   and works with any provider. The budget is `max_tokens - reserved_output_tokens - tool specs`,
-   and is configured with a margin below the real window to absorb estimation errors.
-10. **Order of reductions**, stopping as soon as the view fits:
+10. **Tokens are estimated, not counted by the provider**: about 4 characters per token of the
+    message JSON, plus 4 tokens per message. This needs no model call, behaves the same in tests
+    and works with any provider. The budget is `max_tokens - reserved_output_tokens - tool specs`,
+    and is configured with a margin below the real window to absorb estimation errors.
+11. **Order of reductions**, stopping as soon as the view fits:
     1. replace the output of old successful tool observations with a short note, oldest first;
     2. drop whole earlier turns, oldest first;
     3. drop whole tool-call groups of the current turn, oldest first.
@@ -69,16 +78,23 @@ configurable token budget. ADR 0001 left two points to session management: in-pl
     once the model has used them; the model can run the tool again. Whole turns and groups are
     dropped, never part of one: providers reject a call without an answer, and Gemini
     requires a function call to follow a user message or function responses.
-11. **Always kept:** the system message, the current question and the latest group. Assistant
+12. **Always kept:** the system message, the current question and the latest group. Assistant
     messages are never changed, only kept or dropped as a whole, so a kept message keeps its
     `provider_data` (Gemini thought signatures).
-12. **When the kept messages do not fit, the run stops** with the new stop reason
+13. **When the kept messages do not fit, the run stops** with the new stop reason
     `context_exhausted`, without calling the model.
 
 ## Consequences
 
 - The loop limits are per question; total cost per session comes from `llm_calls` and `usage`.
 - Code must not assign `status` or `stop_reason` directly; the loop calls `finish`.
+- **Known limit:** the system prompt is stored in the session file and read back on every
+  follow-up. `check_history` only checks the structure, so whoever can write the session
+  directory can replace it. With the directory private (700), that is only the account running
+  the application, which can already change its code. The prompt is also frozen when the session
+  is created, so a prompt change does not reach existing sessions. The plan is to take the system
+  prompt from the agent's code on every call when the agents are implemented (#12 to #20), and
+  to stop storing it in sessions.
 - Two processes sharing one store are not protected against concurrent use of a session; this
   needs a lock in the store (for example a database row lock) if the API runs several workers.
 - The estimate can be wrong for some content (non-Latin text, very short numbers). Comparing it
