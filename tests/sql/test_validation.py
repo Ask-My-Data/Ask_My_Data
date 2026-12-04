@@ -267,6 +267,14 @@ def test_duckdb_side_effect_function_is_refused(sql: str) -> None:
     refused(sql, "duckdb", match="not allowed")
 
 
+def test_duckdb_function_planning_a_query_given_as_text_is_refused() -> None:
+    sql = (
+        "SELECT json_serialize_plan('SELECT current_setting(''allowed_paths'')', optimize := true)"
+    )
+
+    refused(sql, "duckdb", match="json_serialize_plan is not allowed")
+
+
 def test_lateral_subquery_is_accepted() -> None:
     validate_query(
         "SELECT * FROM orders AS o, LATERAL (SELECT * FROM customers AS c WHERE c.id = o.id) AS x",

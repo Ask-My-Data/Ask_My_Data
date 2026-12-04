@@ -20,8 +20,19 @@ LOCKED_SETTINGS: dict[str, str | bool | int | float | list[str]] = {
 
 def connect_read_only(database: Path, readable_files: Sequence[Path]) -> duckdb.DuckDBPyConnection:
     """Open `database` read-only. Queries can read `readable_files` and no other file."""
+    return _connect(database, readable_files, read_only=True)
+
+
+def connect_writable(database: Path, readable_files: Sequence[Path]) -> duckdb.DuckDBPyConnection:
+    """Open or create `database` with the same restrictions, but writable: for trusted SQL only."""
+    return _connect(database, readable_files, read_only=False)
+
+
+def _connect(
+    database: Path, readable_files: Sequence[Path], read_only: bool
+) -> duckdb.DuckDBPyConnection:
     files = [_regular_file(path) for path in readable_files]
-    connection = duckdb.connect(str(database), read_only=True, config=LOCKED_SETTINGS)
+    connection = duckdb.connect(str(database), read_only=read_only, config=LOCKED_SETTINGS)
     try:
         connection.execute("SET allowed_paths = ?", [[str(path) for path in files]])
         connection.execute("SET enable_external_access = false")

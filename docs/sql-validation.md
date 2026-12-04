@@ -43,7 +43,7 @@ Dangerous functions are refused by family, in both dialects. PostgreSQL also rea
 | Server files, settings and locks | `pg_*`, `current_setting`, `set_config` |
 | Row and index access outside the allowed tables | `currtid`, `currtid2`, `brin_*`, `gin_*` |
 | Large objects and remote connections | `lo_*`, `dblink*` |
-| A query given as text | `query*`, `*_to_xml*`, `ts_stat`, `ts_rewrite`, `json_execute*` |
+| A query given as text | `query*`, `*_to_xml*`, `ts_stat`, `ts_rewrite`, `json_execute*`, `json_serialize_plan` (plans the query and reveals settings) |
 | Sequence writes | `nextval`, `setval` |
 | DuckDB files, extensions, metadata and secrets | `read_*`, `*_scan`, `parquet_*`, `iceberg_*`, `delta_*`, `load_*`, `glob`, `sniff_csv`, `duckdb_*`, `pragma_*`, `which_secret`, `getenv` |
 | DuckDB settings, logs and checkpoints | `enable_*`, `disable_*`, `checkpoint`, `force_checkpoint`, `truncate_duckdb_logs`, `write_log` |
@@ -96,6 +96,9 @@ DuckDB connections are opened with `connect_read_only`
   undo them, including memory and thread settings, which must be set before the lock (#36);
 - temporary tables and views are still allowed in memory, and they last as long as the connection or
   cursor that created them.
+
+`connect_writable` opens a database with the same restrictions but writable, to load data with
+SQL written by the application, never by the model (CSV files, #29).
 
 DuckDB shares one database object per file in a process: a second `connect_read_only` on the same
 file fails while the first is open. Open one connection per source and run each query on a new

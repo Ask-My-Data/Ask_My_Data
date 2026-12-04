@@ -49,10 +49,11 @@ class Capabilities(Record):
 
 
 class QueryResult(Record):
-    """Rows of a query. Values must be converted with `to_json_value` first."""
+    """Rows of a query, values converted with `to_json_value`; `truncated`: cut at `max_rows`."""
 
     columns: tuple[str, ...]
     rows: tuple[tuple[JsonValue, ...], ...] = ()
+    truncated: bool = False
 
     @model_validator(mode="after")
     def _rows_match_columns(self) -> Self:
