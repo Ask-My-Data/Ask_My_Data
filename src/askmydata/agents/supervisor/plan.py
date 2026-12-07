@@ -25,8 +25,8 @@ class SubTask(Record):
 
     id: str = Field(pattern=STEP_ID)
     agent: AgentName
-    task: NonEmptyStr
-    reason: NonEmptyStr
+    task: NonEmptyStr = Field(min_length=1, max_length=1000)
+    reason: NonEmptyStr = Field(min_length=1, max_length=1000)
     depends_on: tuple[str, ...] = ()
 
 
