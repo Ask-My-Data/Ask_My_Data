@@ -27,8 +27,11 @@ Event types:
 | `llm_call` | The model replied | `model`, `usage` (tokens), `duration_ms`, `reply` (text and tool calls) |
 | `tool_call` | A tool call was executed or refused | `call` (tool, arguments), `observation` (output or error), `duration_ms` |
 | `error` | The run failed | `error_type`, `message` |
+| `plan` | The supervisor accepted a plan (`docs/supervisor.md`) | `steps`: `id`, `agent`, `task`, `reason`, `depends_on` |
 | `session_ended` | The run stopped | `stop_reason`, `iterations` |
 
+A plan rejected by the supervisor is an `error` event (`InvalidPlanError`) recorded after the
+model's run, followed by a new run for the correction.
 A refused call (tool call budget exhausted) is a `tool_call` with an `error` observation and a
 duration of 0. A failed run ends with `error`, then a `tool_call` with an `error` observation for
 each call it left without an answer, then `session_ended` with `stop_reason: "error"`. When the
