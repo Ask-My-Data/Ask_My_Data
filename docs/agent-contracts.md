@@ -15,8 +15,10 @@ Contracts define what each agent receives and returns. They are in
    also sent to the model. Contracts do not define how many rows the model can see: this must be
    decided with the tool registry (#7) and the SQL Analyst (#19).
 3. **Each request is independent.** The same agent can handle several requests at once. It must
-   not store anything specific to a request on itself, and each model run needs its own
-   `SessionState`. Shared components, such as connectors, must also support simultaneous use.
+   not store anything specific to a request on itself. Each run receives a `RunContext`
+   (`run(request, context)`) and uses the session it gives (`context.new_session()`): its own
+   session ID, linked to the session that delegated it, so the trace of a question can be
+   rebuilt. Shared components, such as connectors, must also support simultaneous use.
 4. **An output is always complete.** Otherwise, the agent raises `AgentError`, for example when
    it reaches a limit, its model call fails (`LLMError`) or its answer is still invalid after one
    correction attempt. Correction attempts count towards the loop limits and will be added with

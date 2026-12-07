@@ -19,7 +19,8 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def _new_session_id() -> str:
+def new_session_id() -> str:
+    """A new unique session id, `s_` followed by 32 hex digits."""
     return f"s_{uuid4().hex}"
 
 
@@ -166,6 +167,7 @@ class SessionStartedPayload(Record):
 
     type: Literal["session_started"] = "session_started"
     agent: NonEmptyStr
+    parent_session_id: NonEmptyStr | None = None
     system_prompt: NonEmptyStr | None = None
     messages: tuple[Message, ...]
 
@@ -220,12 +222,37 @@ class PlanPayload(Record):
     steps: tuple[PlannedStep, ...] = Field(min_length=1)
 
 
+class DelegationStartedPayload(Record):
+    """The supervisor gave a plan step to an agent, which runs in session `child_session_id`."""
+
+    type: Literal["delegation_started"] = "delegation_started"
+    step_id: NonEmptyStr
+    agent: NonEmptyStr
+    reason: NonEmptyStr
+    child_session_id: NonEmptyStr
+    depth: int = Field(ge=1)
+    input: dict[str, JsonValue]
+
+
+class DelegationEndedPayload(Record):
+    """A delegated step finished. `output` is set when done, `error_type` when it failed."""
+
+    type: Literal["delegation_ended"] = "delegation_ended"
+    step_id: NonEmptyStr
+    status: Literal["done", "failed", "cancelled"]
+    duration_ms: float = Field(ge=0)
+    output: dict[str, JsonValue] | None = None
+    error_type: NonEmptyStr | None = None
+
+
 EventPayload = Annotated[
     SessionStartedPayload
     | LLMCallPayload
     | ToolCallPayload
     | ErrorPayload
     | PlanPayload
+    | DelegationStartedPayload
+    | DelegationEndedPayload
     | SessionEndedPayload,
     Field(discriminator="type"),
 ]
@@ -269,7 +296,8 @@ class SessionState(BaseModel):
 
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, validate_assignment=True)
 
-    id: NonEmptyStr = Field(default_factory=_new_session_id)
+    id: NonEmptyStr = Field(default_factory=new_session_id)
+    parent_session_id: NonEmptyStr | None = None  # the session that delegated this run
     created_at: AwareDatetime = Field(default_factory=_utc_now)
     status: Literal["active", "closed"] = "active"
     messages: list[Message] = Field(default_factory=list)

@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from askmydata.agents import AgentError
+from askmydata.agents import AgentError, RunContext
 from askmydata.agents.supervisor import Plan, Planner
 from askmydata.agents.supervisor.planner import parse_plan, planner_prompt
 from askmydata.harness.models import (
@@ -67,9 +67,10 @@ class Scenario:
         )
         self.trace = EventLog(tmp_path / "traces", {})
         self.planner = Planner(self.model, self.trace)
+        self.context = RunContext().child()
 
     def plan(self, question: str = QUESTION) -> Plan:
-        return asyncio.run(self.planner.plan(question))
+        return asyncio.run(self.planner.plan(question, self.context))
 
     def events(self) -> list[Event]:
         [path] = self.trace.directory.iterdir()  # one planning session per test
@@ -127,6 +128,9 @@ def test_plan_is_recorded_in_the_trace(tmp_path: Path) -> None:
     started = events[0].payload
     assert isinstance(started, SessionStartedPayload)
     assert started.system_prompt == planner_prompt()
+    # The planning run is linked to the session that asked for it.
+    assert {event.session_id for event in events} == {scenario.context.session_id}
+    assert started.parent_session_id == scenario.context.parent_session_id
     assert events[-1].payload == plan.to_payload()
 
 
@@ -189,7 +193,8 @@ def test_planner_handles_several_questions_at_once(tmp_path: Path) -> None:
 
     async def plan_both() -> tuple[Plan, Plan]:
         return await asyncio.gather(
-            scenario.planner.plan(QUESTION), scenario.planner.plan(COMPARISON)
+            scenario.planner.plan(QUESTION, RunContext().child()),
+            scenario.planner.plan(COMPARISON, RunContext().child()),
         )
 
     plans = asyncio.run(plan_both())

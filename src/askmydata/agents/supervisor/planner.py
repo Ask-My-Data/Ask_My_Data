@@ -13,7 +13,7 @@ from importlib.resources import files
 
 from pydantic import ValidationError
 
-from askmydata.agents.base import AgentError
+from askmydata.agents.base import AgentError, RunContext
 from askmydata.agents.supervisor.plan import Plan
 from askmydata.harness.loop import AgentLoop, LoopLimits
 from askmydata.harness.models import AssistantMessage, ErrorPayload, SessionState
@@ -52,9 +52,12 @@ class Planner:
             AGENT_NAME, llm, ToolRegistry(), trace, PLANNER_LIMITS, system_prompt=planner_prompt()
         )
 
-    async def plan(self, question: str) -> Plan:
-        """Return a checked plan for `question`, or raise `AgentError`."""
-        state = SessionState()
+    async def plan(self, question: str, context: RunContext) -> Plan:
+        """Return a checked plan for `question`, or raise `AgentError`.
+
+        `context` is the planning run's own context, a child of the user's session.
+        """
+        state = context.new_session()
         state.start_turn(question)
         corrections = 0
         while True:
