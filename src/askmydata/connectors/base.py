@@ -10,6 +10,8 @@ from pydantic import JsonValue, PositiveInt, model_validator
 
 from askmydata.harness.models import NonEmptyStr, Record
 
+DEFAULT_MAX_ROWS = 1000
+
 
 class ConnectorError(Exception):
     """Raised by every connector when the source cannot answer (connection, SQL, schema)."""

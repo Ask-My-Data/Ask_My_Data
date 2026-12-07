@@ -62,6 +62,15 @@ jobs:
       - name: Check read-only role
         run: ./docker/postgres/check-reader-role.sh
 
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+
+      - name: PostgreSQL connector tests
+        env:
+          REQUIRE_POSTGRES: "1"
+        run: uv run --locked --env-file .env pytest -m postgres
+
       - name: Build and run backend
         run: docker compose run --rm backend
 

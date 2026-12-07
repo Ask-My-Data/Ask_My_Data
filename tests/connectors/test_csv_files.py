@@ -1,6 +1,5 @@
 import asyncio
 import gc
-import re
 import tempfile
 import time
 from collections.abc import Awaitable, Callable, Iterator, Mapping
@@ -9,15 +8,11 @@ from pathlib import Path
 import pytest
 
 from askmydata.connectors import ConnectorError, CsvConnector, QueryResult
-from askmydata.connectors.csv_files import DEFAULT_MAX_ROWS, without_paths
+from askmydata.connectors.base import DEFAULT_MAX_ROWS
+from askmydata.connectors.csv_files import without_paths
 from askmydata.sql import SQLValidationError
 
 DATA = Path("data")
-TABLES = sorted(
-    re.findall(
-        r"CREATE TABLE (\w+\.\w+)", "".join(p.read_text() for p in DATA.glob("*/schema.sql"))
-    )
-)
 NUMBERS = {"s/t.csv": "a\n" + "".join(f"{n}\n" for n in range(2000))}
 ENDLESS = "SELECT count(*) FROM s.t AS a, s.t AS b, s.t AS c, s.t AS d"
 
@@ -75,10 +70,12 @@ def write_source(root: Path, files: Mapping[str, str | bytes]) -> Path:
     return root
 
 
-def test_tables_have_the_same_qualified_names_as_in_postgresql(connector: CsvConnector) -> None:
+def test_tables_have_the_same_qualified_names_as_in_postgresql(
+    connector: CsvConnector, dataset_tables: list[str]
+) -> None:
     schema = asyncio.run(connector.schema())
 
-    assert sorted(table.name for table in schema.tables) == TABLES
+    assert sorted(table.name for table in schema.tables) == dataset_tables
 
 
 def test_columns_and_types_are_inferred(connector: CsvConnector) -> None:

@@ -1,5 +1,5 @@
 import math
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import date, time, timedelta
 from decimal import Decimal
 from enum import Enum
@@ -7,10 +7,21 @@ from numbers import Integral, Real
 
 from pydantic import JsonValue
 
-from askmydata.connectors.base import ConnectorError
+from askmydata.connectors.base import ConnectorError, QueryResult
 
 MAX_DEPTH = 100
 MAX_INTEGER_DIGITS = 100
+
+
+def query_result(
+    columns: Sequence[str], rows: Sequence[Sequence[object]], max_rows: int
+) -> QueryResult:
+    """Build the result of rows fetched with `fetchmany(max_rows + 1)`: an extra row means more."""
+    return QueryResult(
+        columns=tuple(columns),
+        rows=tuple(tuple(to_json_value(value) for value in row) for row in rows[:max_rows]),
+        truncated=len(rows) > max_rows,
+    )
 
 
 def to_json_value(value: object) -> JsonValue:
