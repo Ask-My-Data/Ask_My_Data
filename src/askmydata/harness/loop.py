@@ -2,6 +2,10 @@
 
 The model is called through an LLM adapter (#6), tools through the tool registry (#7), and
 every step is recorded in the event log (#10).
+
+The system prompt belongs to the agent, not to the session: the loop adds it before the history
+on every model call, so a prompt change reaches existing sessions and a session file cannot
+replace it (ADR 0002).
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ from askmydata.harness.models import (
     SessionStartedPayload,
     SessionState,
     StopReason,
+    SystemMessage,
     ToolCall,
     ToolCallPayload,
     ToolMessage,
@@ -64,8 +69,10 @@ class AgentLoop:
         tools: ToolRegistry,
         trace: EventLog,
         limits: LoopLimits | None = None,
+        system_prompt: str | None = None,
     ) -> None:
         self.agent = agent  # identifies the agent in the trace
+        self.system_prompt = system_prompt  # sent first on every model call, never stored
         self.llm = llm
         self.tools = tools
         self.trace = trace
@@ -79,11 +86,16 @@ class AgentLoop:
         """
         if state.status == "closed" or state.stop_reason is not None:
             raise ValueError("cannot run a session that is closed or already finished")
+        if any(isinstance(message, SystemMessage) for message in state.messages):
+            raise ValueError("the system prompt comes from the agent, not from the session")
 
         try:
             if state.iterations == 0:
                 messages = tuple(_without_provider_data(m) for m in state.messages)
-                self._record(state, SessionStartedPayload(agent=self.agent, messages=messages))
+                started = SessionStartedPayload(
+                    agent=self.agent, system_prompt=self.system_prompt or None, messages=messages
+                )
+                self._record(state, started)
             stop_reason = await self._run_turns(state)
         except Exception as error:
             # Keep the history valid for a follow-up question: every call gets an answer.
@@ -112,7 +124,9 @@ class AgentLoop:
             state.iterations += 1
 
             try:
-                messages = fit_context(state.messages, self.tools.specs(), self.limits.context)
+                messages = fit_context(
+                    self._history(state), self.tools.specs(), self.limits.context
+                )
             except ContextExhaustedError as error:
                 # The message only holds token counts, so it is safe to keep in the trace.
                 payload = ErrorPayload(error_type=type(error).__name__, message=str(error))
@@ -154,6 +168,12 @@ class AgentLoop:
                 return "call_budget_exhausted"
 
         return "max_iterations"
+
+    def _history(self, state: SessionState) -> list[Message]:
+        """The agent's system prompt followed by the session's messages."""
+        if not self.system_prompt:
+            return state.messages
+        return [SystemMessage(content=self.system_prompt), *state.messages]
 
     def _record_failure(
         self, state: SessionState, error: Exception, unanswered: Sequence[ToolCallPayload]

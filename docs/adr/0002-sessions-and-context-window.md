@@ -30,8 +30,8 @@ configurable token budget. ADR 0001 left two points to session management: in-pl
    - `close` is refused during a turn and is final; a closed session accepts nothing.
    The model validator still rejects a session closed during a turn, for example in a loaded
    file.
-3. **The history is checked when a session is saved and loaded** (`check_history`): a system
-   message only comes first, and each group (an assistant message with tool calls, then one
+3. **The history is checked when a session is saved and loaded** (`check_history`): it holds
+   no system message (see 14), and each group (an assistant message with tool calls, then one
    observation per call, with the matching tool name) is complete. It is not a model
    validator, because the loop's normal intermediate state (a reply whose calls are not
    answered yet) would fail it on every assignment.
@@ -84,17 +84,24 @@ configurable token budget. ADR 0001 left two points to session management: in-pl
 13. **When the kept messages do not fit, the run stops** with the new stop reason
     `context_exhausted`, without calling the model.
 
+### System prompt
+
+14. **The system prompt belongs to the agent, not to the session** (added with #12). The agent
+    gives it to `AgentLoop` (`system_prompt`), and the loop puts it before the history on every
+    model call; it counts in the context budget and is always kept (11, 12). Sessions never
+    store it: `check_history` and `AgentLoop.run` refuse a history that holds a system message.
+    A prompt change therefore reaches existing sessions on their next question, and a session
+    file cannot replace the prompt. Each `session_started` event records the prompt used for
+    that run, so a trace still shows exactly what the model received.
+
 ## Consequences
 
 - The loop limits are per question; total cost per session comes from `llm_calls` and `usage`.
 - Code must not assign `status` or `stop_reason` directly; the loop calls `finish`.
-- **Known limit:** the system prompt is stored in the session file and read back on every
-  follow-up. `check_history` only checks the structure, so whoever can write the session
-  directory can replace it. With the directory private (700), that is only the account running
-  the application, which can already change its code. The prompt is also frozen when the session
-  is created, so a prompt change does not reach existing sessions. The plan is to take the system
-  prompt from the agent's code on every call when the agents are implemented (#12 to #20), and
-  to stop storing it in sessions.
+- The system prompt was first stored in the session file and read back on every follow-up, so
+  whoever could write the session directory could replace it, and a prompt change did not reach
+  existing sessions. Decision 14 removed this limit; session files that still hold a system
+  message are refused when loaded.
 - Two processes sharing one store are not protected against concurrent use of a session; this
   needs a lock in the store (for example a database row lock) if the API runs several workers.
 - The estimate can be wrong for some content (non-Latin text, very short numbers). Comparing it

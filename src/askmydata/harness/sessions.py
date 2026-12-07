@@ -15,7 +15,7 @@ from typing import Protocol
 
 from askmydata.harness.history import check_history
 from askmydata.harness.loop import AgentLoop
-from askmydata.harness.models import SessionState, SystemMessage
+from askmydata.harness.models import SessionState
 from askmydata.private_files import write_private
 
 SESSION_ID_PATTERN = re.compile(r"s_[0-9a-f]{32}")
@@ -102,9 +102,9 @@ class SessionManager:
         self.loop = loop
         self._busy: set[str] = set()
 
-    def create(self, system_prompt: str | None = None) -> SessionState:
-        messages = [SystemMessage(content=system_prompt)] if system_prompt else []
-        state = SessionState(messages=messages)
+    def create(self) -> SessionState:
+        """A new empty session. The system prompt is not stored: it comes from the agent."""
+        state = SessionState()
         self.store.save(state)
         return state
 
