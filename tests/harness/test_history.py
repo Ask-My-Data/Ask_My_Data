@@ -30,9 +30,8 @@ def result(call_id: str, tool_name: str = "run_sql") -> ToolMessage:
     "messages",
     [
         [],
-        [SYSTEM],
         [QUESTION, ANSWER],
-        [SYSTEM, QUESTION, ask("c1", "c2"), result("c2"), result("c1"), ANSWER],
+        [QUESTION, ask("c1", "c2"), result("c2"), result("c1"), ANSWER],
         # Follow-up after a turn that stopped on its tool results (max iterations).
         [QUESTION, ask("c1"), result("c1"), UserMessage(content="And in May?"), ANSWER],
     ],
@@ -44,7 +43,10 @@ def test_valid_histories(messages: list[Message]) -> None:
 @pytest.mark.parametrize(
     ("messages", "error"),
     [
-        ([QUESTION, SYSTEM], "system message must come first"),
+        # The system prompt comes from the agent on every call, never from a stored session.
+        ([SYSTEM], "system prompt comes from the agent"),
+        ([SYSTEM, QUESTION, ANSWER], "system prompt comes from the agent"),
+        ([QUESTION, SYSTEM], "system prompt comes from the agent"),
         ([QUESTION, result("c1")], "answers no open call"),
         ([QUESTION, ask("c1"), result("c2")], "answers no open call"),
         ([QUESTION, ask("c1"), result("c1"), result("c1")], "answers no open call"),

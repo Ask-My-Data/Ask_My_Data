@@ -33,7 +33,7 @@ def pending_calls(messages: Sequence[Message]) -> list[ToolCall]:
 def check_history(messages: Sequence[Message]) -> None:
     """Raise `InvalidHistoryError` unless the history can be sent to a model as is.
 
-    - A system message can only be the first message.
+    - There is no system message: the agent adds its prompt on every model call (ADR 0002).
     - Each tool message answers a call of the assistant message just before its group, once,
       with the same tool name.
     - Every tool call is answered before the next user or assistant message, and before the
@@ -59,8 +59,10 @@ def check_history(messages: Sequence[Message]) -> None:
 
         if open_calls:
             raise InvalidHistoryError(f"message {index}: calls not answered: {sorted(open_calls)}")
-        if isinstance(message, SystemMessage) and index != 0:
-            raise InvalidHistoryError(f"message {index}: a system message must come first")
+        if isinstance(message, SystemMessage):
+            raise InvalidHistoryError(
+                f"message {index}: the system prompt comes from the agent, not from the session"
+            )
         if isinstance(message, AssistantMessage):
             open_calls = {call.id: call for call in message.tool_calls}
         in_group = isinstance(message, AssistantMessage) and not message.is_final

@@ -162,8 +162,11 @@ StopReason = Literal[
 
 
 class SessionStartedPayload(Record):
+    """`system_prompt` is the agent's prompt for this run; `messages` is the session history."""
+
     type: Literal["session_started"] = "session_started"
     agent: NonEmptyStr
+    system_prompt: NonEmptyStr | None = None
     messages: tuple[Message, ...]
 
 

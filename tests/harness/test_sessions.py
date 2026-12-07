@@ -47,7 +47,7 @@ def in_tmp_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def new_loop(model: LLMAdapter) -> AgentLoop:
-    return AgentLoop("agent", model, ToolRegistry(), EventLog(environ={}))
+    return AgentLoop("agent", model, ToolRegistry(), EventLog(environ={}), system_prompt=PROMPT)
 
 
 def manager(*answers: str, store: SessionStore | None = None) -> SessionManager:
@@ -82,27 +82,27 @@ class BlockingModel:
 def test_create_saves_a_new_session() -> None:
     sessions = manager()
 
-    state = sessions.create(PROMPT)
+    state = sessions.create()
 
     assert sessions.load(state.id) == state
-    assert state.messages == [SystemMessage(content=PROMPT)]
+    assert state.messages == []
     assert (state.status, state.turn, state.stop_reason) == ("active", 0, None)
 
 
 def test_ask_runs_a_turn_and_saves_it() -> None:
     sessions = manager("1532 orders.")
-    session_id = sessions.create(PROMPT).id
+    session_id = sessions.create().id
 
     state = asyncio.run(sessions.ask(session_id, "How many orders?"))
 
     assert state.stop_reason == "final_answer"
-    assert [m.role for m in state.messages] == ["system", "user", "assistant"]
+    assert [m.role for m in state.messages] == ["user", "assistant"]
     assert sessions.load(session_id) == state
 
 
 def test_follow_up_continues_the_same_session() -> None:
     sessions = manager("1532 orders.", "120 in May.")
-    session_id = sessions.create(PROMPT).id
+    session_id = sessions.create().id
 
     asyncio.run(sessions.ask(session_id, "How many orders?"))
     state = asyncio.run(sessions.ask(session_id, "And in May?"))
@@ -110,13 +110,27 @@ def test_follow_up_continues_the_same_session() -> None:
     assert (state.id, state.turn, state.stop_reason) == (session_id, 2, "final_answer")
     assert (state.iterations, state.llm_calls) == (1, 2)
     assert state.usage == TokenUsage(input_tokens=20)
-    # The model sees the first turn when answering the follow-up.
+    # The model sees the agent's prompt and the first turn when answering the follow-up.
     assert [m.role for m in model_calls(sessions)[1]] == ["system", "user", "assistant", "user"]
+
+
+def test_system_prompt_comes_from_the_agent_and_is_not_stored() -> None:
+    sessions = manager("1532 orders.", "120 in May.")
+    session_id = sessions.create().id
+
+    asyncio.run(sessions.ask(session_id, "How many orders?"))
+    sessions.loop.system_prompt = "New prompt."
+    asyncio.run(sessions.ask(session_id, "And in May?"))
+
+    first_call, follow_up = model_calls(sessions)
+    assert first_call[0] == SystemMessage(content=PROMPT)
+    assert follow_up[0] == SystemMessage(content="New prompt.")  # a prompt change applies at once
+    assert not any(isinstance(m, SystemMessage) for m in sessions.load(session_id).messages)
 
 
 def test_closed_session_is_saved_and_refuses_questions() -> None:
     sessions = manager("1532 orders.")
-    session_id = sessions.create(PROMPT).id
+    session_id = sessions.create().id
 
     assert asyncio.run(sessions.close(session_id)).status == "closed"
     assert sessions.load(session_id).status == "closed"
@@ -135,7 +149,7 @@ def test_unknown_session_is_not_found() -> None:
 
 def test_failed_turn_is_saved_and_allows_a_follow_up() -> None:
     sessions = manager()  # no scripted answer: the model call fails
-    session_id = sessions.create(PROMPT).id
+    session_id = sessions.create().id
 
     with pytest.raises(LLMError):
         asyncio.run(sessions.ask(session_id, "How many orders?"))
@@ -149,7 +163,7 @@ def test_failed_turn_is_saved_and_allows_a_follow_up() -> None:
 def test_interrupted_turn_can_be_resumed() -> None:
     # The process died during a turn: the store holds the state saved when it started.
     store = InMemorySessionStore()
-    state = SessionState(messages=[SystemMessage(content=PROMPT)])
+    state = SessionState()
     state.start_turn("How many orders?")
     store.save(state)
     sessions = manager("1532 orders.", store=store)
@@ -159,12 +173,12 @@ def test_interrupted_turn_can_be_resumed() -> None:
     resumed = asyncio.run(sessions.resume(state.id))
 
     assert (resumed.turn, resumed.stop_reason) == (1, "final_answer")
-    assert [m.role for m in resumed.messages] == ["system", "user", "assistant"]
+    assert [m.role for m in resumed.messages] == ["user", "assistant"]
 
 
 def test_resume_needs_an_interrupted_turn() -> None:
     sessions = manager()
-    session_id = sessions.create(PROMPT).id
+    session_id = sessions.create().id
 
     with pytest.raises(SessionError, match="no interrupted turn"):
         asyncio.run(sessions.resume(session_id))
@@ -176,8 +190,8 @@ def test_resume_needs_an_interrupted_turn() -> None:
 def test_busy_session_refuses_other_operations() -> None:
     model = BlockingModel()
     sessions = SessionManager(InMemorySessionStore(), new_loop(model))
-    session_id = sessions.create(PROMPT).id
-    other_id = sessions.create(PROMPT).id
+    session_id = sessions.create().id
+    other_id = sessions.create().id
 
     async def scenario() -> None:
         running = asyncio.create_task(sessions.ask(session_id, "How many orders?"))
@@ -201,7 +215,7 @@ def test_busy_session_refuses_other_operations() -> None:
 
 def stored_session() -> SessionState:
     signature = ProviderData(provider="gemini", data={"signature": "abc"})
-    state = SessionState(messages=[SystemMessage(content=PROMPT)])
+    state = SessionState()
     state.start_turn("How many orders?")
     state.messages.append(AssistantMessage(content="1532 orders.", provider_data=signature))
     state.finish("final_answer")
@@ -228,7 +242,7 @@ def test_store_round_trip_keeps_everything(store: SessionStore) -> None:
 
 
 def test_store_refuses_to_save_an_invalid_history(store: SessionStore) -> None:
-    state = SessionState(messages=[UserMessage(content="Hi"), SystemMessage(content=PROMPT)])
+    state = SessionState(messages=[SystemMessage(content=PROMPT), UserMessage(content="Hi")])
 
     with pytest.raises(InvalidHistoryError):
         store.save(state)

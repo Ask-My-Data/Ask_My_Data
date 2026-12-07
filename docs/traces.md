@@ -23,7 +23,7 @@ Event types:
 
 | `payload.type` | Recorded when | Main fields |
 |---|---|---|
-| `session_started` | A run starts: each question (turn) of the session, or an interrupted turn run again (not when an unfinished run continues) | `agent`, `messages` (the history so far: system prompt, earlier turns and the new question) |
+| `session_started` | A run starts: each question (turn) of the session, or an interrupted turn run again (not when an unfinished run continues) | `agent`, `system_prompt` (the agent's prompt for this run, or null), `messages` (the history so far: earlier turns and the new question) |
 | `llm_call` | The model replied | `model`, `usage` (tokens), `duration_ms`, `reply` (text and tool calls) |
 | `tool_call` | A tool call was executed or refused | `call` (tool, arguments), `observation` (output or error), `duration_ms` |
 | `error` | The run failed | `error_type`, `message` |

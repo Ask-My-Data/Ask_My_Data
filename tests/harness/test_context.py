@@ -123,8 +123,8 @@ def test_view_is_always_valid_and_fits(max_tokens: int) -> None:
         return
 
     assert size(view) <= max_tokens
-    check_history(view)  # no group was split
-    assert view[0] == SYSTEM
+    assert view[0] == SYSTEM  # added by the loop, never stored in the session
+    check_history(view[1:])  # no group was split
     assert QUESTION in view
     assert view[-2:] == LATEST_GROUP
     # Assistant messages are kept unchanged: same objects, with their provider data.
