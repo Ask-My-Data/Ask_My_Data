@@ -1,14 +1,16 @@
 import asyncio
 import gc
+import json
 import tempfile
 import time
 from collections.abc import Awaitable, Callable, Iterator, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 
-from askmydata.connectors import ConnectorError, CsvConnector, QueryResult
-from askmydata.connectors.base import DEFAULT_MAX_ROWS
+from askmydata.connectors import ConnectorError, ConnectorLimits, CsvConnector, QueryResult
+from askmydata.connectors.base import DEFAULT_LIMITS
 from askmydata.connectors.csv_files import without_paths
 from askmydata.sql import SQLValidationError
 
@@ -47,10 +49,12 @@ def unchecked(connector: CsvConnector, sql: str) -> QueryResult:
 
 
 def with_source[T](
-    root: Path, use: Callable[[CsvConnector], Awaitable[T]], max_rows: int = DEFAULT_MAX_ROWS
+    root: Path,
+    use: Callable[[CsvConnector], Awaitable[T]],
+    limits: ConnectorLimits = DEFAULT_LIMITS,
 ) -> T:
     async def scenario() -> T:
-        connector = await CsvConnector.open(root, max_rows)
+        connector = await CsvConnector.open(root, limits)
         try:
             return await use(connector)
         finally:
@@ -128,7 +132,7 @@ def test_results_are_cut_at_max_rows_and_say_so(numbers: Path) -> None:
             await connector.execute("SELECT * FROM s.t LIMIT 3"),
         )
 
-    cut, complete = with_source(numbers, use, max_rows=3)
+    cut, complete = with_source(numbers, use, ConnectorLimits(max_rows=3))
 
     assert (cut.rows, cut.truncated) == (((0,), (1,), (2,)), True)
     assert (len(complete.rows), complete.truncated) == (3, False)
@@ -190,6 +194,63 @@ def test_cancelling_a_query_stops_it_in_duckdb(numbers: Path) -> None:
         return time.perf_counter() - start
 
     assert with_source(numbers, use) < 2
+
+
+def test_results_are_cut_before_passing_the_size_limit(numbers: Path) -> None:
+    async def use(connector: CsvConnector) -> QueryResult:
+        return await connector.execute("SELECT a FROM s.t ORDER BY a")
+
+    result = with_source(numbers, use, ConnectorLimits(max_result_chars=50))
+
+    assert result.truncated
+    assert result.rows[:2] == ((0,), (1,))
+    assert len(json.dumps(result.rows)) <= 50
+
+
+def test_large_rows_stop_the_fetch_at_the_size_limit_without_loading_the_rest(
+    connector: CsvConnector,
+) -> None:
+    start = time.perf_counter()
+
+    result = run(connector, "SELECT range(10000) FROM ecommerce.orders LIMIT 1001")
+
+    assert (len(result.rows), result.truncated) == (1, True)
+    assert time.perf_counter() - start < 1.5
+
+
+def test_column_names_built_from_the_data_count_in_the_size_limit(connector: CsvConnector) -> None:
+    sql = "SELECT * FROM (PIVOT ecommerce.orders ON order_id || repeat('x', 200) USING count(*))"
+
+    with pytest.raises(ConnectorError, match="column names are longer than"):
+        run(connector, sql)
+
+
+def test_a_query_over_the_timeout_is_stopped_in_duckdb(numbers: Path) -> None:
+    async def use(connector: CsvConnector) -> tuple[float, QueryResult]:
+        start = time.perf_counter()
+        with pytest.raises(ConnectorError, match=r"ran longer than 0\.2 seconds"):
+            await asyncio.wait_for(connector.execute(ENDLESS), 5)
+        return time.perf_counter() - start, await connector.execute("SELECT 1")
+
+    elapsed, next_result = with_source(numbers, use, ConnectorLimits(query_timeout=0.2))
+
+    assert elapsed < 2
+    assert next_result.rows == ((1,),)
+
+
+def test_the_timeout_stops_a_query_that_started_late_because_threads_were_busy(
+    numbers: Path,
+) -> None:
+    async def use(connector: CsvConnector) -> float:
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(1))
+        busy = asyncio.create_task(asyncio.to_thread(time.sleep, 0.5))
+        start = time.perf_counter()
+        with pytest.raises(ConnectorError, match="ran longer than"):
+            await asyncio.wait_for(connector.execute(ENDLESS), 5)
+        await busy
+        return time.perf_counter() - start
+
+    assert with_source(numbers, use, ConnectorLimits(query_timeout=0.2)) < 2
 
 
 def test_closing_stops_running_queries_and_removes_the_copy(numbers: Path, workdirs: Path) -> None:

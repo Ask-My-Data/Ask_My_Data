@@ -1,16 +1,17 @@
 import json
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
 from fractions import Fraction
+from itertools import islice
 from uuid import UUID
 
 import pytest
 from pydantic import JsonValue
 
-from askmydata.connectors import ConnectorError, QueryResult, to_json_value
-from askmydata.connectors.values import MAX_DEPTH
+from askmydata.connectors import ConnectorError, ConnectorLimits, QueryResult, to_json_value
+from askmydata.connectors.values import FETCH_BATCH_ROWS, MAX_DEPTH, ResultCollector
 
 
 class Color(Enum):
@@ -129,3 +130,71 @@ class BrokenList(list[int]):
 def test_wraps_every_conversion_failure_in_connector_error(value: object) -> None:
     with pytest.raises(ConnectorError, match="Cannot convert"):
         to_json_value(value)
+
+
+def collect(columns: list[str], rows: Sequence[Sequence[object]], **limits: int) -> QueryResult:
+    result = ResultCollector(columns, ConnectorLimits(**limits))
+    batches = iter(rows)
+    while (size := result.next_batch_size()) and (batch := list(islice(batches, size))):
+        result.add(batch)
+    return result.result()
+
+
+NUMBERS = [(n,) for n in range(100)]
+
+
+def size_of(columns: list[str], rows: Sequence[Sequence[object]]) -> int:
+    return len(json.dumps(columns)) + len(json.dumps(rows))
+
+
+@pytest.mark.parametrize("rows", [1, 2, 3, 30, 60])
+def test_the_size_limit_counts_the_columns_and_rows_as_json(rows: int) -> None:
+    result = collect(["n"], NUMBERS, max_result_chars=size_of(["n"], NUMBERS[:rows]))
+
+    assert result.rows == tuple(NUMBERS[:rows])
+    assert result.truncated
+
+
+@pytest.mark.parametrize("rows", [2, 3, 30, 60])
+def test_one_character_less_drops_the_last_row(rows: int) -> None:
+    result = collect(["n"], NUMBERS, max_result_chars=size_of(["n"], NUMBERS[:rows]) - 1)
+
+    assert result.rows == tuple(NUMBERS[: rows - 1])
+
+
+def test_non_ascii_text_counts_as_the_escaped_json_the_model_receives() -> None:
+    rows = [("😀" * 10,), ("😀" * 10,)]
+
+    result = collect(["t"], rows, max_result_chars=size_of(["t"], rows[:1]))
+
+    assert (len(result.rows), result.truncated) == (1, True)
+    assert size_of(["t"], rows[:1]) > 120
+
+
+def test_one_row_larger_than_the_size_limit_is_refused() -> None:
+    with pytest.raises(ConnectorError, match="One row is longer than 20 characters"):
+        collect(["t"], [("x" * 50,)], max_result_chars=20)
+
+
+def test_column_names_larger_than_the_size_limit_are_refused() -> None:
+    with pytest.raises(ConnectorError, match="column names are longer than 20 characters"):
+        collect(["x" * 50], [], max_result_chars=20)
+
+
+@pytest.mark.parametrize(("rows", "truncated"), [(9, False), (10, False), (11, True), (100, True)])
+def test_rows_are_cut_at_max_rows_and_say_so(rows: int, truncated: bool) -> None:
+    result = collect(["n"], NUMBERS[:rows], max_rows=10)
+
+    assert (len(result.rows), result.truncated) == (min(rows, 10), truncated)
+
+
+def test_rows_are_fetched_in_small_batches() -> None:
+    sizes: list[int] = []
+    result = ResultCollector(["n"], ConnectorLimits())
+    while size := result.next_batch_size():
+        sizes.append(size)
+        result.add(NUMBERS[:size])
+        if len(sizes) == 3:
+            break
+
+    assert sizes == [FETCH_BATCH_ROWS] * 3

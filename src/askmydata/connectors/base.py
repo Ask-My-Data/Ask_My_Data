@@ -6,15 +6,34 @@ connector returns the same records, so PostgreSQL and CSV/DuckDB are interchange
 
 from typing import Protocol, Self
 
-from pydantic import JsonValue, PositiveInt, model_validator
+from pydantic import JsonValue, PositiveFloat, PositiveInt, model_validator
 
 from askmydata.harness.models import NonEmptyStr, Record
-
-DEFAULT_MAX_ROWS = 1000
 
 
 class ConnectorError(Exception):
     """Raised by every connector when the source cannot answer (connection, SQL, schema)."""
+
+
+class ConnectorLimits(Record):
+    """Resources one query, or one source, may use. Rules and reasons: `docs/connectors.md`."""
+
+    max_rows: PositiveInt = 1000
+    max_result_chars: PositiveInt = 64_000
+    query_timeout: PositiveFloat = 30.0
+    connect_timeout: PositiveFloat = 10.0
+    pool_size: PositiveInt = 4
+    duckdb_memory_mb: PositiveInt = 512
+    duckdb_threads: PositiveInt = 2
+
+
+DEFAULT_LIMITS = ConnectorLimits()
+
+
+def timed_out(seconds: float) -> ConnectorError:
+    return ConnectorError(
+        f"The query ran longer than {seconds:g} seconds and was stopped: make it more selective"
+    )
 
 
 class Column(Record):
@@ -51,7 +70,7 @@ class Capabilities(Record):
 
 
 class QueryResult(Record):
-    """Rows of a query, values converted with `to_json_value`; `truncated`: cut at `max_rows`."""
+    """Rows of a query, values converted with `to_json_value`; `truncated`: rows were cut."""
 
     columns: tuple[str, ...]
     rows: tuple[tuple[JsonValue, ...], ...] = ()
