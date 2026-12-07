@@ -203,8 +203,30 @@ class SessionEndedPayload(Record):
     iterations: int = Field(ge=0)
 
 
+class PlannedStep(Record):
+    """A step of a supervisor plan, as recorded. The agent names are checked by the supervisor."""
+
+    id: NonEmptyStr
+    agent: NonEmptyStr
+    task: NonEmptyStr
+    reason: NonEmptyStr
+    depends_on: tuple[NonEmptyStr, ...] = ()
+
+
+class PlanPayload(Record):
+    """The supervisor accepted a plan for the question."""
+
+    type: Literal["plan"] = "plan"
+    steps: tuple[PlannedStep, ...] = Field(min_length=1)
+
+
 EventPayload = Annotated[
-    SessionStartedPayload | LLMCallPayload | ToolCallPayload | ErrorPayload | SessionEndedPayload,
+    SessionStartedPayload
+    | LLMCallPayload
+    | ToolCallPayload
+    | ErrorPayload
+    | PlanPayload
+    | SessionEndedPayload,
     Field(discriminator="type"),
 ]
 
