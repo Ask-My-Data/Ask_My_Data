@@ -61,10 +61,11 @@ Open a SQL shell as the application, with the read-only account:
 docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_READER_PASSWORD" psql -h postgres -U "$POSTGRES_READER_USER" -d "$POSTGRES_DB"'
 ```
 
-The CI runs two checks on every pull request:
+The CI runs three checks on every pull request:
 
 - `./docker/postgres/check-datasets.sh` compares the row count of every table with its CSV file;
 - `./docker/postgres/check-reader-role.sh` checks that the read-only account can read every table and that writes, schema changes, server commands and server files are refused. It also checks that `backend` does not receive the superuser password.
+- `uv run pytest -m postgres` runs the tests marked `postgres` (the PostgreSQL connector) with the read-only account. Without `PGHOST` these tests are skipped, and the CI fails instead of skipping them.
 
 ## Development commands
 
@@ -74,6 +75,7 @@ The CI runs two checks on every pull request:
 | Format | `uv run ruff format` |
 | Type check | `uv run mypy` |
 | Tests | `uv run pytest` |
+| Tests with the PostgreSQL connector (needs `docker compose up postgres` and the `PG*` values of `.env`) | `uv run --env-file .env pytest` |
 | All hooks | `uv run pre-commit run --all-files` |
 
 Pre-commit hooks automatically run lint, formatting and type checking on every commit.

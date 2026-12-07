@@ -15,6 +15,7 @@ from typing import Self
 import duckdb
 
 from askmydata.connectors.base import (
+    DEFAULT_MAX_ROWS,
     Capabilities,
     Column,
     ConnectorError,
@@ -23,11 +24,10 @@ from askmydata.connectors.base import (
     Table,
 )
 from askmydata.connectors.restricted_duckdb import connect_read_only, connect_writable
-from askmydata.connectors.values import to_json_value
+from askmydata.connectors.values import query_result
 from askmydata.sql import validate_query
 
 DIALECT = "duckdb"
-DEFAULT_MAX_ROWS = 1000
 NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 DATABASE_FILE = "csv-sources.duckdb"
@@ -126,11 +126,7 @@ class CsvConnector:
                 rows = cursor.fetchmany(max_rows + 1)
             except Exception as error:
                 raise ConnectorError(without_paths(str(error))) from error
-        return QueryResult(
-            columns=columns,
-            rows=tuple(tuple(to_json_value(value) for value in row) for row in rows[:max_rows]),
-            truncated=len(rows) > max_rows,
-        )
+        return query_result(columns, rows, max_rows)
 
 
 def without_paths(message: str) -> str:

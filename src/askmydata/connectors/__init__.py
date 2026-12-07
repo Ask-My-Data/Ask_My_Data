@@ -9,6 +9,7 @@ from askmydata.connectors.base import (
     Table,
 )
 from askmydata.connectors.csv_files import CsvConnector
+from askmydata.connectors.postgres import PostgresConnector
 from askmydata.connectors.values import to_json_value
 
 __all__ = [
@@ -18,6 +19,7 @@ __all__ = [
     "CsvConnector",
     "ConnectorError",
     "ForeignKey",
+    "PostgresConnector",
     "QueryResult",
     "Schema",
     "Table",

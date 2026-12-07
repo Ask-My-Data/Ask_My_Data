@@ -15,6 +15,36 @@ the same table names, so one question works on both sources.
 - Any other failure raises `ConnectorError`. Its message is sent to the model and stored in
   traces: it never contains absolute paths or connection settings.
 
+## PostgreSQL (`PostgresConnector`)
+
+```python
+connector = await PostgresConnector.open(max_rows=1000)
+```
+
+With no connection string, it connects with the `PG*` variables (`PGHOST`, `PGPORT`, `PGDATABASE`,
+`PGUSER`, `PGPASSWORD`): the read-only account, the only one `backend` receives (README, "Database
+accounts"). On the host, `.env` builds them from the `POSTGRES_*` values: `uv run --env-file .env ...`.
+
+The tables are those the account can read, outside the system schemas: the datasets. `schema()`
+returns their columns with their PostgreSQL types, primary keys and foreign keys, read once when
+the source opens.
+
+| Behaviour | Handling |
+|---|---|
+| The account can turn off its read-only default for its session | each query runs in its own read-only transaction (`BEGIN READ ONLY`), always rolled back |
+| A result much larger than `max_rows` | the query runs in a server-side cursor (`DECLARE ... CURSOR`): only `max_rows + 1` rows leave the server |
+| Several statements in one string | refused by validation, and by the server: a cursor accepts one statement only |
+| Types with no JSON form (`money`, `point`, `xml`, …) | results are read as text, so they arrive as PostgreSQL writes them (`$1.00`, `(1,2)`) |
+| Session state left by a query (settings, advisory locks, cursors) | the pool runs `DISCARD ALL` before a connection is used again |
+| Parallel agents | a pool of `pool_size` connections (4 by default); extra queries wait `timeout` seconds for a free one, then fail with a "retry later" message |
+| A cancelled `execute()` (timeout, client gone) | psycopg cancels the query on the server and the caller gets `CancelledError`; `aclose()` closes the pool, so no query can start, then cancels the running ones |
+| Connection errors contain host, port and user | replaced by `Cannot reach the PostgreSQL source`; a query error keeps only the server's primary message |
+| `jsonb` nested deeper than the converter accepts, or a `RecursionError` while decoding it | `ConnectorError` |
+| `NaN` and `Infinity` in `real`, `double precision` and `numeric` | become `null`; other `numeric` values stay exact (text when a float would lose precision) |
+| `'infinity'::date` | the driver cannot convert it: the query fails with `date too large` |
+
+No statement timeout is set yet (#36): a query runs until it ends or is cancelled.
+
 ## CSV files (`CsvConnector`)
 
 ```python
