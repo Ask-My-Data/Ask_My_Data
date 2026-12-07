@@ -79,6 +79,7 @@ FORBIDDEN_FUNCTIONS = frozenset(
         "force_checkpoint",
         "truncate_duckdb_logs",
         "write_log",
+        "json_serialize_plan",
     }
 )
 

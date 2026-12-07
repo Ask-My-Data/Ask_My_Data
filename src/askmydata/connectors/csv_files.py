@@ -1,0 +1,189 @@
+"""Connector over a directory of CSV files, queried through DuckDB.
+
+Rules and reasons: `docs/connectors.md`.
+"""
+
+import asyncio
+import contextlib
+import re
+import shutil
+import tempfile
+import weakref
+from pathlib import Path
+from typing import Self
+
+import duckdb
+
+from askmydata.connectors.base import (
+    Capabilities,
+    Column,
+    ConnectorError,
+    QueryResult,
+    Schema,
+    Table,
+)
+from askmydata.connectors.restricted_duckdb import connect_read_only, connect_writable
+from askmydata.connectors.values import to_json_value
+from askmydata.sql import validate_query
+
+DIALECT = "duckdb"
+DEFAULT_MAX_ROWS = 1000
+NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+DATABASE_FILE = "csv-sources.duckdb"
+RESERVED_SCHEMAS = frozenset({"main", "information_schema", "pg_catalog", "temp", "system"})
+ABSOLUTE_PATH = re.compile(r"(?<![\w).])/(?:[^\s/'\"]+/)+[^\s'\"]*")
+READ_CSV = "SELECT * FROM read_csv(?, header = true, hive_partitioning = false, sample_size = -1)"
+
+
+class CsvConnector:
+    """Read-only SQL over `<root>/<schema>/<table>.csv` files, as tables `schema.table`.
+
+    The files are copied once into a private DuckDB database, then queries run on a
+    connection that cannot read any file.
+    """
+
+    def __init__(
+        self,
+        connection: duckdb.DuckDBPyConnection,
+        schema: Schema,
+        workdir: Path,
+        max_rows: int,
+    ) -> None:
+        self._connection = connection
+        self._schema = schema
+        self._tables = frozenset(table.name for table in schema.tables)
+        self._capabilities = Capabilities(dialect=DIALECT, supports_joins=True, max_rows=max_rows)
+        self._running: dict[asyncio.Future[QueryResult], duckdb.DuckDBPyConnection] = {}
+        self._remove_copy = weakref.finalize(self, shutil.rmtree, workdir, ignore_errors=True)
+
+    @classmethod
+    async def open(cls, root: Path, max_rows: int = DEFAULT_MAX_ROWS) -> Self:
+        return await asyncio.to_thread(cls._open, root, max_rows)
+
+    @classmethod
+    def _open(cls, root: Path, max_rows: int) -> Self:
+        workdir = Path(tempfile.mkdtemp(prefix="askmydata-csv-"))
+        try:
+            database = workdir / DATABASE_FILE
+            schema = _build(database, _csv_files(root))
+            connection = connect_read_only(database, [])
+        except (duckdb.Error, OSError, ValueError) as error:
+            shutil.rmtree(workdir, ignore_errors=True)
+            message = f"Cannot load the CSV files: {without_paths(str(error))}"
+            raise ConnectorError(message) from error
+        except BaseException:
+            shutil.rmtree(workdir, ignore_errors=True)
+            raise
+        return cls(connection, schema, workdir, max_rows)
+
+    @property
+    def capabilities(self) -> Capabilities:
+        return self._capabilities
+
+    async def schema(self) -> Schema:
+        return self._schema
+
+    async def execute(self, sql: str) -> QueryResult:
+        """Run `sql` once `validate_query` accepts it, on a new cursor closed after use.
+
+        Cancelling the call stops the query in DuckDB, not only the wait.
+        """
+        validate_query(sql, DIALECT, self._tables)
+        try:
+            cursor = self._connection.cursor()
+        except duckdb.Error as error:
+            raise ConnectorError("The CSV source is closed") from error
+        run = asyncio.ensure_future(asyncio.to_thread(self._run, cursor, sql))
+        self._running[run] = cursor
+        run.add_done_callback(self._running.pop)
+        try:
+            return await asyncio.shield(run)
+        except asyncio.CancelledError:
+            cursor.interrupt()
+            with contextlib.suppress(Exception):
+                await run
+            raise
+
+    async def aclose(self) -> None:
+        """Stop the running queries, close the connection and delete the copy of the files."""
+        for cursor in list(self._running.values()):
+            cursor.interrupt()
+        await asyncio.gather(*self._running, return_exceptions=True)
+        try:
+            self._connection.close()
+        except duckdb.Error as error:
+            raise ConnectorError("Cannot close the CSV source") from error
+        finally:
+            self._remove_copy()
+
+    def _run(self, cursor: duckdb.DuckDBPyConnection, sql: str) -> QueryResult:
+        max_rows = self._capabilities.max_rows
+        with cursor:
+            try:
+                cursor.execute(sql)
+                columns = tuple(column[0] for column in cursor.description or ())
+                rows = cursor.fetchmany(max_rows + 1)
+            except Exception as error:
+                raise ConnectorError(without_paths(str(error))) from error
+        return QueryResult(
+            columns=columns,
+            rows=tuple(tuple(to_json_value(value) for value in row) for row in rows[:max_rows]),
+            truncated=len(rows) > max_rows,
+        )
+
+
+def without_paths(message: str) -> str:
+    """Error messages are sent to the model: absolute paths would reveal the host."""
+    return ABSOLUTE_PATH.sub("<path>", message)
+
+
+def _csv_files(root: Path) -> dict[tuple[str, str], Path]:
+    files: dict[tuple[str, str], Path] = {}
+    for directory in sorted(root.iterdir()):
+        csv_files = sorted(directory.glob("*.csv")) if directory.is_dir() else []
+        for file in csv_files:
+            shown = f"{directory.name}/{file.name}"
+            if directory.is_symlink() or file.is_symlink() or not file.is_file():
+                raise ConnectorError(f"Not a regular file: {shown}")
+            schema, table = _name(directory.name, shown), _name(file.stem, shown)
+            if schema in RESERVED_SCHEMAS:
+                raise ConnectorError(f"Reserved directory name: {shown}")
+            files[schema, table] = file.absolute()
+    if not files:
+        raise ConnectorError("No CSV file found in the data directory")
+    return files
+
+
+def _name(name: str, shown: str) -> str:
+    if not NAME.fullmatch(name):
+        raise ConnectorError(
+            f"Invalid name in {shown}: use lowercase letters, digits and underscores"
+        )
+    return name
+
+
+def _build(database: Path, files: dict[tuple[str, str], Path]) -> Schema:
+    with connect_writable(database, list(files.values())) as build:
+        for schema in sorted({schema for schema, _ in files}):
+            build.execute(f"CREATE SCHEMA {_quoted(schema)}")
+        for (schema, table), path in files.items():
+            target = f"{_quoted(schema)}.{_quoted(table)}"
+            build.execute(f"CREATE TABLE {target} AS {READ_CSV}", [str(path)])
+        columns = build.execute(
+            "SELECT table_schema, table_name, column_name, data_type"
+            " FROM information_schema.columns WHERE table_catalog = current_database()"
+            " ORDER BY table_schema, table_name, ordinal_position"
+        ).fetchall()
+    tables: dict[str, list[Column]] = {}
+    for schema, table, column, data_type in columns:
+        if CONTROL_CHARACTERS.search(column):
+            raise ConnectorError(f"Invalid column name in {schema}/{table}.csv: control character")
+        tables.setdefault(f"{schema}.{table}", []).append(Column(name=column, data_type=data_type))
+    return Schema(
+        tables=tuple(Table(name=name, columns=tuple(cols)) for name, cols in tables.items())
+    )
+
+
+def _quoted(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
