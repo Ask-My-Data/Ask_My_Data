@@ -12,6 +12,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from askmydata.harness.models import ErrorPayload, Event, EventPayload
 from askmydata.llm import LLMError
+from askmydata.private_files import private_dir
 from askmydata.redaction import redact, secret_values
 
 DEFAULT_TRACE_DIR = Path("traces")
@@ -34,8 +35,7 @@ class EventLog:
         """Append an event and return it as written, with secrets masked."""
         path = self._path(session_id)
         event = Event(session_id=session_id, actor=actor, payload=self._masked(payload))
-        self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self.directory.chmod(0o700)
+        private_dir(self.directory)
         flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW
         descriptor = os.open(path, flags, 0o600)
         os.fchmod(descriptor, 0o600)
