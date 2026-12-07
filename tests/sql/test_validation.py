@@ -301,3 +301,80 @@ def test_quoted_name_with_a_dot_is_refused(sql: str, dialect: str) -> None:
 
 def test_qualified_column_is_accepted() -> None:
     validate_query("SELECT ecommerce.orders.order_id FROM ecommerce.orders", "postgres", TABLES)
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT version()",
+        "SELECT inet_server_addr(), inet_server_port()",
+        "SELECT inet_client_addr()",
+        "SELECT current_user",
+        "SELECT CURRENT_USER()",
+        "SELECT session_user",
+        "SELECT user",
+        "SELECT user FROM orders",
+        "SELECT current_role",
+        "SELECT system_user",
+        "SELECT current_database()",
+        "SELECT current_catalog",
+        "SELECT current_schemas(true)",
+        "SELECT current_schema",
+        "SELECT txid_current()",
+    ],
+)
+def test_function_revealing_the_connection_is_refused(sql: str, dialect: str) -> None:
+    refused(sql, dialect, match="is not allowed")
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT to_regrole('askmydata')",
+        "SELECT acldefault('r', 10)",
+        "SELECT makeaclitem(10, 10, 'select', false)",
+        "SELECT has_table_privilege('askmydata', 'orders', 'select')",
+        "SELECT obj_description(1)",
+        "SELECT shobj_description(1, 'pg_authid')",
+        "SELECT user()",
+        "SELECT current_role()",
+    ],
+)
+def test_function_revealing_accounts_is_refused(sql: str, dialect: str) -> None:
+    refused(sql, dialect, match="is not allowed")
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 10::regrole",
+        "SELECT CAST(10 AS regrole)",
+        "SELECT TRY_CAST(10 AS regrole)",
+        "SELECT order_id::oid::regclass FROM orders",
+    ],
+)
+def test_cast_to_a_postgresql_object_type_is_refused(sql: str) -> None:
+    refused(sql, match="cast to REG")
+
+
+def test_quoted_keyword_is_the_account_in_duckdb() -> None:
+    refused('SELECT "current_catalog"', "duckdb", match="is not allowed")
+    refused('SELECT "user" FROM orders', "duckdb", match="is not allowed")
+
+
+@pytest.mark.parametrize(
+    ("sql", "dialect"),
+    [
+        ('SELECT "user" FROM orders', "postgres"),
+        ('SELECT o."user" FROM orders AS o', "postgres"),
+        ('SELECT o."user" FROM orders AS o', "duckdb"),
+        ("SELECT o.user FROM orders AS o", "postgres"),
+        ("SELECT o.user FROM orders AS o", "duckdb"),
+        ("SELECT version FROM orders", "postgres"),
+        ("SELECT version FROM orders", "duckdb"),
+    ],
+)
+def test_column_named_like_a_connection_keyword_is_accepted(sql: str, dialect: str) -> None:
+    validate_query(sql, dialect, TABLES)

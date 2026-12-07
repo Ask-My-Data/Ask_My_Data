@@ -40,6 +40,14 @@ docker compose down -v
 docker compose up
 ```
 
+### Secrets
+
+Secrets are read from environment variables only, never from a file of the repository: `GEMINI_API_KEY` by the Gemini adapter, the `PG*` variables by the PostgreSQL driver. `.env` holds them locally; it is ignored by Git and Docker and must never be committed. Only `.env.example`, with placeholder values, is versioned.
+
+They are masked before leaving the process, by the rules of `askmydata.redaction`: in traces ([docs/traces.md](docs/traces.md)) and in logs (`askmydata.logs`, used by the CLI), including driver logs and tracebacks. The values of variables named like secrets (`KEY`, `PASSWORD`, `TOKEN`…) are masked wherever they appear. Queries cannot read connection or account details either: functions such as `version()`, `inet_server_addr()` or `current_user` and casts such as `::regrole` are refused ([docs/sql-validation.md](docs/sql-validation.md)).
+
+The CI scans the whole Git history for secrets with [gitleaks](https://github.com/gitleaks/gitleaks), and the pre-commit hook scans each commit.
+
 ### Database accounts
 
 | Account | Used by | Rights |

@@ -114,6 +114,20 @@ def test_secrets_are_masked_before_writing(trace: EventLog) -> None:
     assert written == trace.load("s_1")[0]
 
 
+def test_connection_settings_in_a_tool_error_are_masked(tmp_path: Path) -> None:
+    trace = EventLog(tmp_path / "traces", environ={"PGPASSWORD": VALUE})
+    error = f"connection failed: host=db user=reader password=pw456 (also {VALUE})"
+    call = ToolCall(id="c1", name="run_sql", arguments={"sql": "SELECT 1"})
+    observation = Observation(call_id="c1", tool_name="run_sql", status="error", error=error)
+
+    trace.record("s_1", "a", ToolCallPayload(call=call, observation=observation, duration_ms=1))
+
+    written = text(trace)
+    assert "pw456" not in written
+    assert VALUE not in written
+    assert "password=[REDACTED]" in written
+
+
 def test_the_envelope_is_never_masked(tmp_path: Path) -> None:
     trace = EventLog(tmp_path, environ={"DB_PASSWORD": "s_1", "OTHER_TOKEN": "2026-1"})
 
