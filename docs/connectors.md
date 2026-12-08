@@ -4,6 +4,8 @@ Agents reach data only through a `Connector` (`src/askmydata/connectors/base.py`
 `schema()`, `execute(sql)` and `aclose()`. PostgreSQL and CSV files answer with the same records and
 the same table names, so one question works on both sources.
 
+To add a new source, follow the [connector guide](connector-guide.md).
+
 ## Common rules
 
 - Tables are named `schema.table` (`ecommerce.orders`), as in `data/<dataset>/schema.sql`.
