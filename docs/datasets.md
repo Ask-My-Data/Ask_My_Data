@@ -105,3 +105,12 @@ changes the expected answers of the benchmark corpus.
 | `site_type` | text | office, warehouse or store |
 | `consumption_kwh` | double | Electricity consumed that day, in kWh |
 | `temperature_c` | double | Average outdoor temperature, in °C |
+
+## Business documentation
+
+`business-docs/<dataset>/` holds the business documents of each dataset: KPI definitions and
+glossaries in Markdown. It is the only folder read by the business RAG (#44): `docs/` and `data/` are
+never indexed. The documents are synthetic and carry no personal data.
+
+Some documents are deliberately contradictory or ambiguous, to test the robustness of the answers.
+They are not labelled. The list is in `docs/evaluation/`, outside the indexed folder.
