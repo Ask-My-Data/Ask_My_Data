@@ -1,0 +1,75 @@
+# Known limitations
+
+Limits of the system that are known and accepted for now. Each one says where it comes from and
+what would remove it. Keep this list up to date: add a limitation when you find or accept one,
+and delete it (in the same pull request) when it is fixed.
+
+**State of this list:** written on 2026-12-08, from the documents and ADRs in `main` at that date.
+Check the status of the linked issues before relying on a line.
+
+## Product
+
+| Limitation | Detail | Removed by |
+|---|---|---|
+| Only part of the system is built | The harness, connectors, SQL validation and agent contracts exist. The supervisor is in progress. The three agents, RAG, the backend API and the Web app are not merged. The CLI only has `version`. | #13–#15, #18–#20, #39–#48, #53–#58 |
+| No authentication | The API is meant to listen on `127.0.0.1` only. Exposing it on a network needs authentication and a new decision (ADR 0007). | A new issue |
+| One model provider | Only Gemini is implemented. Other providers are planned for the benchmark baselines only. | #70 |
+| Questions and data leave the machine | Gemini is a hosted service: the question, the schema and the rows shown to the model are sent to it. Limits on rows shown to the model reduce this. | #19, #36 |
+| Synthetic demo data | The datasets in `data/` are generated. Results on real data are not measured. | n/a |
+| Read-only | The system never changes data. Writes are refused by design. | n/a |
+
+## SQL validation
+
+From [sql-validation.md](sql-validation.md).
+
+| Limitation | Detail |
+|---|---|
+| Deny list of functions | A dangerous function that is not listed passes the validation. A new dialect or extension needs the list to be reviewed. The database account and connection are the other barriers. |
+| Qualified columns named like a forbidden function | A column like `t.read_at` is refused when qualified. |
+| Deep nesting | Queries nested deeper than about 40 levels of parentheses are refused. |
+| Type casts leak existence | `'secret'::regclass` reveals that a table exists and its columns, not its rows. |
+| DuckDB `FROM 'orders'` | It reads a file named `orders` but looks like the table. The restricted connection has no readable file, which stops it. |
+| Some valid queries are refused | `EXPLAIN`, `SHOW`, `PIVOT`, `DESCRIBE`, table functions and file reads are not allowed. |
+
+## Connectors
+
+From [connectors.md](connectors.md).
+
+| Limitation | Detail | Removed by |
+|---|---|---|
+| Time and memory limits | PostgreSQL has no statement timeout and DuckDB has no memory, thread or time limit yet: `SELECT range(1000000000)` can use a lot of memory. | #36 (in review) |
+| CSV data is read once | A file changed after the source opens is seen only after reopening. | n/a |
+| CSV tables have no keys | The CSV source has no primary or foreign keys: the schema cannot show relations. | n/a |
+| Types with no JSON form | PostgreSQL `money`, `point`, `xml` arrive as text. | n/a |
+| Infinite dates | `'infinity'::date` fails on PostgreSQL (`date too large`) and returns `9999-12-31` on DuckDB. | n/a |
+| One DuckDB connection per file | DuckDB shares one database object per file in a process: a source is opened once. | n/a |
+| No connector registry | A source is created by the code that opens it. Choosing a connector from configuration is planned. | #30, #53 |
+
+## Harness and sessions
+
+From the ADRs [0001](adr/0001-harness-data-models.md) and
+[0002](adr/0002-sessions-and-context-window.md), and from [agent-contracts.md](agent-contracts.md).
+
+| Limitation | Detail |
+|---|---|
+| Stored data cannot change shape freely | Unknown fields are refused, so removing or renaming a field prevents older sessions and traces from loading unless they are migrated. |
+| Nested values are mutable | `frozen` is shallow: nested dicts and lists can be modified in place. They must be treated as read-only. |
+| Several processes on one session | Two processes sharing one session store are not protected against using the same session at once. Several API workers would need a lock in the store. |
+| Token count is an estimate | The context window uses an estimate that can be wrong for non-Latin text and very short numbers. |
+| Older results can be shortened | After shortening or dropping, the model no longer sees some earlier results. The full history is kept for later turns. |
+| One huge tool output | A single very large tool output in the latest group cannot be shortened: limits on tool output (#36) keep it under the budget. |
+| Traces contain data rows | A trace keeps what the model saw, including data rows. Traces are never served as files. |
+
+## Accessibility
+
+The Web app is not built. The target is WCAG 2.2 AA (F11). The residual non-conformities will be
+listed in the accessibility statement (#64).
+
+## Benchmark
+
+| Limitation | Detail |
+|---|---|
+| Small corpus | 100 questions: one case is 1% of the score. |
+| Baselines are not identical | Reference models run without the supervisor and validator. See the report (#75). |
+| Model versions change | Results depend on the model version at the time of the run, which the report records. |
+| Latency depends on the machine | Compare latency only between runs made in the same conditions. |
