@@ -28,8 +28,8 @@ Event types:
 | `tool_call` | A tool call was executed or refused | `call` (tool, arguments), `observation` (output or error), `duration_ms` |
 | `error` | The run failed | `error_type`, `message` |
 | `plan` | The supervisor accepted a plan (`docs/supervisor.md`) | `steps`: `id`, `agent`, `task`, `reason`, `depends_on` |
-| `delegation_started` | The supervisor gave a step to an agent (`docs/supervisor.md`) | `step_id`, `agent`, `reason`, `child_session_id`, `depth`, `input` |
-| `delegation_ended` | The step finished | `step_id`, `status` (`done`, `failed`, `cancelled`), `duration_ms`, `output`, `error_type` |
+| `delegation_started` | The supervisor gave a step to an agent (`docs/supervisor.md`) | `step_id`, `agent`, `reason`, `child_session_id`, `depth`, `input` (query rows replaced by `row_count`) |
+| `delegation_ended` | The step finished | `step_id`, `status` (`done`, `failed`, `cancelled`), `duration_ms`, `output` (query rows replaced by `row_count`), `error_type` |
 | `session_ended` | The run stopped | `stop_reason`, `iterations` |
 
 A plan rejected by the supervisor is an `error` event (`InvalidPlanError`) recorded after the

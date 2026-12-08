@@ -2,8 +2,8 @@
 
 Code, not the model, runs the plan: each step starts as soon as the steps it depends on are done,
 gets an input built from their outputs, and runs in its own session, linked to the user's
-session. Every delegation is recorded in the trace before and after it runs. Rules and reasons:
-`docs/supervisor.md`.
+session. SQL only runs on the data source the question is about. Every delegation is recorded in
+the trace before and after it runs. Rules and reasons: `docs/supervisor.md`.
 """
 
 from __future__ import annotations
@@ -12,9 +12,9 @@ import asyncio
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Literal, assert_never
+from typing import Any, Literal, assert_never
 
-from pydantic import Field
+from pydantic import Field, JsonValue
 
 from askmydata.agents.base import Agent, AgentError, RunContext
 from askmydata.agents.contracts import (
@@ -100,11 +100,14 @@ class Delegator:
         self.trace = trace
         self.limits = limits or DelegationLimits()
 
-    async def run(self, plan: Plan, question: str, context: RunContext) -> dict[str, StepOutput]:
+    async def run(
+        self, plan: Plan, question: str, data_source: str, context: RunContext
+    ) -> dict[str, StepOutput]:
         """Run every step and return their outputs by step id, or raise `DelegationError`.
 
-        `context` is the supervisor's own context: its session receives the delegation events,
-        and each step runs in a child context.
+        `data_source` is the source the user asked about: a SQL step fails if its discovery steps
+        found another one. `context` is the supervisor's own context: its session receives the
+        delegation events, and each step runs in a child context.
         """
         if context.depth + 1 > self.limits.max_depth:
             error = DelegationDepthError(
@@ -113,16 +116,24 @@ class Delegator:
             )
             self.trace.record(context.session_id, AGENT_NAME, _error(error))
             raise error
-        return await _PlanRun(self, plan, question, context).execute()
+        return await _PlanRun(self, plan, question, data_source, context).execute()
 
 
 class _PlanRun:
     """The state of one plan run: step tasks and the inputs given to the SQL Analyst."""
 
-    def __init__(self, delegator: Delegator, plan: Plan, question: str, context: RunContext):
+    def __init__(
+        self,
+        delegator: Delegator,
+        plan: Plan,
+        question: str,
+        data_source: str,
+        context: RunContext,
+    ) -> None:
         self.delegator = delegator
         self.plan = plan
         self.question = question
+        self.data_source = data_source
         self.context = context
         self.tasks: dict[str, asyncio.Task[StepOutput]] = {}
         self.sql_inputs: dict[str, SQLAnalystInput] = {}
@@ -173,7 +184,7 @@ class _PlanRun:
                     reason=step.reason,
                     child_session_id=child.session_id,
                     depth=child.depth,
-                    input=request.model_dump(mode="json"),
+                    input=_traced(request),
                 )
             )
             start = time.perf_counter()
@@ -196,6 +207,11 @@ class _PlanRun:
             output.context for output in outputs.values() if isinstance(output, DiscoveryOutput)
         ]
         context = merge_contexts(found)
+        if context.data_source != self.data_source:
+            raise _InputError(
+                f"its discovery steps found the data source {context.data_source!r}, "
+                f"but the question is about {self.data_source!r}"
+            )
         try:
             capabilities = self.delegator.capabilities_for(context.data_source)
         except LookupError:
@@ -231,7 +247,7 @@ class _PlanRun:
                 step_id=step.id,
                 status=status,
                 duration_ms=(time.perf_counter() - start) * 1000,
-                output=output.model_dump(mode="json") if output else None,
+                output=_traced(output) if output else None,
                 error_type=error_type,
             )
         )
@@ -271,6 +287,18 @@ def _merge_tables(known: Table | None, table: Table) -> Table:
             "foreign_keys": tuple(dict.fromkeys(known.foreign_keys + table.foreign_keys)),
         }
     )
+
+
+def _traced(contract: Contract) -> dict[str, JsonValue]:
+    """A contract as recorded in a delegation event, with the rows of a query replaced by their
+    count. The rows are already in the trace once, in the SQL Analyst's tool call that ran the
+    query, which the child session links to.
+    """
+    if not isinstance(contract, SQLAnalystOutput | ValidatorInput):
+        return contract.model_dump(mode="json")
+    dump: dict[str, Any] = contract.model_dump(mode="json", exclude={"query": {"result": {"rows"}}})
+    dump["query"]["result"]["row_count"] = len(contract.query.result.rows)
+    return dump
 
 
 def _error(error: Exception) -> ErrorPayload:

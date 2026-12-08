@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import JsonValue
 
 from askmydata.agents import AgentError, RunContext
 from askmydata.agents.contracts import (
@@ -152,8 +153,11 @@ class Scenario:
         self.delegator = Delegator(self.team.agents(), capabilities_for, self.trace, limits)
         self.context = RunContext()  # the user's session
 
-    def run(self, plan: Plan, context: RunContext | None = None) -> dict[str, StepOutput]:
-        return asyncio.run(self.delegator.run(plan, QUESTION, context or self.context))
+    def run(
+        self, plan: Plan, context: RunContext | None = None, data_source: str = "ecommerce"
+    ) -> dict[str, StepOutput]:
+        run = self.delegator.run(plan, QUESTION, data_source, context or self.context)
+        return asyncio.run(run)
 
     def events(self) -> list[Event]:
         return self.trace.load(self.context.session_id)
@@ -223,7 +227,7 @@ def test_a_step_starts_as_soon_as_its_own_dependencies_are_done(tmp_path: Path) 
 
     async def run() -> dict[str, StepOutput]:
         return await asyncio.wait_for(
-            scenario.delegator.run(COMPARISON, QUESTION, scenario.context), 2
+            scenario.delegator.run(COMPARISON, QUESTION, "ecommerce", scenario.context), 2
         )
 
     assert list(asyncio.run(run())) == ["t1", "t2", "t3", "t4", "t5"]
@@ -255,14 +259,41 @@ def test_every_delegation_is_in_the_trace_with_agent_input_and_reason(tmp_path: 
         ("t3", "validator", "Reason for t3.", 1),
     ]
     inputs = [request.model_dump(mode="json") for _, request, _ in scenario.team.calls]
-    assert [s.input for s in started] == inputs
+    # The validator's input holds query rows, which are summarized (next test).
+    assert [s.input for s in started][:2] == inputs[:2]
     ended = scenario.payloads(DelegationEndedPayload)
     assert [(e.step_id, e.status, e.error_type) for e in ended] == [
         ("t1", "done", None),
         ("t2", "done", None),
         ("t3", "done", None),
     ]
-    assert [e.output for e in ended] == [o.model_dump(mode="json") for o in outputs.values()]
+    # Same for the SQL Analyst's output.
+    expected = [outputs[step_id].model_dump(mode="json") for step_id in ("t1", "t3")]
+    assert [e.output for e in ended][::2] == expected
+
+
+def query_result(record: dict[str, JsonValue] | None) -> Any:
+    assert record is not None
+    query: Any = record["query"]
+    return query["result"]
+
+
+def test_query_rows_are_replaced_by_their_count_in_delegation_events(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path)
+
+    outputs = scenario.run(SIMPLE)
+
+    # The rows stay in the trace once: in the SQL Analyst's tool call, in its own session.
+    summary = {"columns": ["value"], "truncated": False, "row_count": 1}
+    started = {s.step_id: s for s in scenario.payloads(DelegationStartedPayload)}
+    ended = {e.step_id: e for e in scenario.payloads(DelegationEndedPayload)}
+    assert query_result(ended["t2"].output) == summary
+    assert query_result(started["t3"].input) == summary
+    # Agents still receive the rows.
+    [check] = scenario.team.inputs("validator")
+    result = outputs["t2"]
+    assert isinstance(result, SQLAnalystOutput)
+    assert check.query == result.query
 
 
 def test_each_agent_runs_in_its_own_session_linked_to_the_user_session(tmp_path: Path) -> None:
@@ -339,12 +370,26 @@ def test_discovery_steps_on_different_sources_cannot_feed_one_query(tmp_path: Pa
     assert error.error_type == "StepFailedError"
 
 
+def test_sql_never_runs_on_another_source_than_the_one_asked_about(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path)  # discovery finds "ecommerce"
+
+    with pytest.raises(
+        StepFailedError,
+        match="found the data source 'ecommerce', but the question is about 'hr'",
+    ):
+        scenario.run(SIMPLE, data_source="hr")
+
+    assert scenario.team.inputs("sql_analyst") == []
+    [error] = scenario.payloads(ErrorPayload)
+    assert error.error_type == "StepFailedError"
+
+
 def test_an_unknown_data_source_fails_the_step(tmp_path: Path) -> None:
     scenario = Scenario(tmp_path)
     scenario.team.sources["Find the orders table."] = "sales"
 
     with pytest.raises(StepFailedError, match="unknown data source 'sales'"):
-        scenario.run(SIMPLE)
+        scenario.run(SIMPLE, data_source="sales")
 
 
 # --- Depth limit ---

@@ -66,13 +66,14 @@ Not covered yet: follow-up questions are planned without the earlier conversatio
 
 ## Delegation
 
-`Delegator.run(plan, question, context)` runs every step of a plan and returns their outputs by
-step ID, or raises `DelegationError`. `context` is the supervisor's own context (the user's
-session); delegation events are recorded in its session, with actor `supervisor`.
+`Delegator.run(plan, question, data_source, context)` runs every step of a plan and returns their
+outputs by step ID, or raises `DelegationError`. `data_source` is the source the user asked
+about. `context` is the supervisor's own context (the user's session); delegation events are
+recorded in its session, with actor `supervisor`.
 
 ```python
 delegator = Delegator(AgentTeam(discovery, sql_analyst, validator), capabilities_for, EventLog())
-outputs = await delegator.run(plan, question, RunContext(session_id=user_session_id))
+outputs = await delegator.run(plan, question, "ecommerce", RunContext(session_id=user_session_id))
 ```
 
 The model chose the agents in the plan; delegation is code only, with no model call.
@@ -94,6 +95,8 @@ dependencies first, so it always runs to the end or fails.
 - Discovery contexts are merged when they come from the same data source (tables by name,
   columns and definitions without duplicates). Contexts from different sources cannot feed one
   query: the step fails.
+- SQL only runs on the source the user asked about: if the discovery steps found another one,
+  the step fails. Discovery chooses where to look, so code checks it rather than trusting it.
 - `Capabilities` come from a `capabilities_for(data_source)` function given by the application,
   so the supervisor never depends on a connector. An unknown source fails the step.
 - Dependencies on other agents only order the steps; they add nothing to the input.
@@ -108,7 +111,9 @@ supervisor, which imports no connector or driver (tested).
 | `delegation_started` | `step_id`, `agent`, `reason` (from the plan), `child_session_id`, `depth`, `input` |
 | `delegation_ended` | `step_id`, `status` (`done`, `failed`, `cancelled`), `duration_ms`, `output` or `error_type` |
 
-Inputs and outputs can hold data rows; they follow the trace rules (`docs/traces.md`).
+Inputs and outputs are recorded as given, except query rows: they are replaced by `row_count`
+(`columns` and `truncated` are kept). The rows are recorded once, in the SQL Analyst's tool call,
+in the child session.
 
 ### Limits and failures
 

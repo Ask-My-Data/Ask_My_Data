@@ -21,8 +21,8 @@ Contracts define what each agent receives and returns. They are in
    rebuilt. Shared components, such as connectors, must also support simultaneous use.
 4. **An output is always complete.** Otherwise, the agent raises `AgentError`, for example when
    it reaches a limit, its model call fails (`LLMError`) or its answer is still invalid after one
-   correction attempt. Correction attempts count towards the loop limits and will be added with
-   the agents.
+   correction attempt. A correction is a new turn with its own loop limits; the number of
+   corrections is bounded (`MAX_CORRECTIONS` for the planner).
 5. **An empty result is not an error.** Discovery can find no tables, and a query can return no
    rows.
 
