@@ -1,0 +1,15 @@
+title = "Ask My Data secret scan"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "database-url-password"
+description = "Password inside a database connection URL"
+regex = '''(?i)\b(?:postgres(?:ql)?|mysql|mariadb|mongodb|redis)(?:\+[a-z0-9]+)?://[^:\s/@'"]+:([^@\s'"]+)@'''
+secretGroup = 1
+keywords = ["://"]
+
+[[rules.allowlists]]
+description = "Masking tests use fake connection URLs on purpose"
+paths = ['''^tests/''']
