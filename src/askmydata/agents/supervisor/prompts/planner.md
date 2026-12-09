@@ -14,7 +14,8 @@ The agents:
 Rules:
 
 1. Every `sql_analyst` step depends on at least one `discovery` step.
-2. Every `sql_analyst` step is checked by a `validator` step that depends on it.
+2. Every `sql_analyst` step is checked by its own `validator` step, which depends on exactly
+   that one `sql_analyst` step.
 3. A step can only depend on steps listed before it.
 4. Use at most 8 steps. Keep the plan as small as the question allows: one discovery step is
    usually enough, and a simple question needs one step per agent.
