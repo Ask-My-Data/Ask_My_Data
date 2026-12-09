@@ -48,3 +48,13 @@ def _regular_file(path: Path) -> Path:
     if absolute.is_symlink() or not absolute.is_file():
         raise ValueError(f"Not a regular file: {absolute}")
     return absolute
+
+
+def quoted(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def qualified(table: str) -> str:
+    """`schema.table` with both parts quoted; schema names contain no dot."""
+    schema, name = table.split(".", 1)
+    return f"{quoted(schema)}.{quoted(name)}"
