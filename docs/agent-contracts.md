@@ -95,6 +95,10 @@ Finds the tables, columns, relations and business definitions relevant to a ques
 Writes and runs queries for one task, then explains the result of its final query. The
 supervisor can split a question into several tasks and run them at the same time.
 
+`feedback` is optional (empty by default). When the validator rejects a result, the supervisor
+runs the task again with the validator's reasons in `feedback` (`docs/supervisor.md`,
+Arbitration). The agent must take them into account in its new query.
+
 ### `SQLAnalystInput`
 
 ```json

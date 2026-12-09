@@ -6,6 +6,7 @@ from askmydata.agents.supervisor.delegation import (
     DelegationError,
     DelegationLimits,
     Delegator,
+    ResultRejectedError,
     StepFailedError,
     StepOutput,
 )
@@ -23,6 +24,7 @@ __all__ = [
     "InvalidPlanError",
     "Plan",
     "Planner",
+    "ResultRejectedError",
     "StepFailedError",
     "StepOutput",
     "SubTask",
