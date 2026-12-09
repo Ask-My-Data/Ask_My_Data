@@ -103,3 +103,9 @@ docker/           Database initialization and check scripts
 tests/            Unit, integration and end-to-end tests
 docs/adr/         Architecture decision records
 ```
+
+## Documentation
+
+- [Architecture](docs/architecture.md): layers, question flow, security layers and the status of each part.
+- [Architecture decision records](docs/adr/): one file per stack or design choice.
+- Component documents in `docs/`: connectors, SQL validation, tool registry, traces, agent contracts, datasets.
