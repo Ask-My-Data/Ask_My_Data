@@ -45,13 +45,12 @@ def refused(*steps: dict[str, Any]) -> str:
         COMPARISON,
         [step("t1", "discovery")],  # a definition question needs no SQL
         [step("t1", "discovery"), step("t2", "discovery")],
-        # One validator can check two results, and a step can use two discovery steps.
+        # A step can use two discovery steps, and a validator can also read a discovery step.
         [
             step("a", "discovery"),
             step("b", "discovery"),
             step("c", "sql_analyst", "a", "b"),
-            step("d", "sql_analyst", "a"),
-            step("e", "validator", "c", "d"),
+            step("d", "validator", "a", "c"),
         ],
     ],
 )
@@ -77,7 +76,16 @@ def test_valid_plans(steps: list[dict[str, Any]]) -> None:
         ),
         (
             [step("t1", "discovery"), step("t2", "validator", "t1")],
-            "validator step 't2' must depend on a sql_analyst step",
+            "validator step 't2' must depend on exactly one sql_analyst step",
+        ),
+        (
+            [
+                step("t1", "discovery"),
+                step("t2", "sql_analyst", "t1"),
+                step("t3", "sql_analyst", "t1"),
+                step("t4", "validator", "t2", "t3"),  # one check per result
+            ],
+            "validator step 't4' must depend on exactly one sql_analyst step",
         ),
         ([], "at least 1 item"),
         ([step("T 1", "discovery")], "String should match pattern"),

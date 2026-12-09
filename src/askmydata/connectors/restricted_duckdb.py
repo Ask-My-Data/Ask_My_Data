@@ -8,6 +8,8 @@ from pathlib import Path
 
 import duckdb
 
+from askmydata.connectors.base import ConnectorLimits
+
 LOCKED_SETTINGS: dict[str, str | bool | int | float | list[str]] = {
     "autoinstall_known_extensions": False,
     "autoload_known_extensions": False,
@@ -18,21 +20,29 @@ LOCKED_SETTINGS: dict[str, str | bool | int | float | list[str]] = {
 }
 
 
-def connect_read_only(database: Path, readable_files: Sequence[Path]) -> duckdb.DuckDBPyConnection:
+def connect_read_only(
+    database: Path, readable_files: Sequence[Path], limits: ConnectorLimits
+) -> duckdb.DuckDBPyConnection:
     """Open `database` read-only. Queries can read `readable_files` and no other file."""
-    return _connect(database, readable_files, read_only=True)
+    return _connect(database, readable_files, limits, read_only=True)
 
 
-def connect_writable(database: Path, readable_files: Sequence[Path]) -> duckdb.DuckDBPyConnection:
+def connect_writable(
+    database: Path, readable_files: Sequence[Path], limits: ConnectorLimits
+) -> duckdb.DuckDBPyConnection:
     """Open or create `database` with the same restrictions, but writable: for trusted SQL only."""
-    return _connect(database, readable_files, read_only=False)
+    return _connect(database, readable_files, limits, read_only=False)
 
 
 def _connect(
-    database: Path, readable_files: Sequence[Path], read_only: bool
+    database: Path, readable_files: Sequence[Path], limits: ConnectorLimits, read_only: bool
 ) -> duckdb.DuckDBPyConnection:
     files = [_regular_file(path) for path in readable_files]
-    connection = duckdb.connect(str(database), read_only=read_only, config=LOCKED_SETTINGS)
+    config = LOCKED_SETTINGS | {
+        "memory_limit": f"{limits.duckdb_memory_mb}MB",
+        "threads": limits.duckdb_threads,
+    }
+    connection = duckdb.connect(str(database), read_only=read_only, config=config)
     try:
         connection.execute("SET allowed_paths = ?", [[str(path) for path in files]])
         connection.execute("SET enable_external_access = false")

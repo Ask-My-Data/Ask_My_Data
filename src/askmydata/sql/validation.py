@@ -7,6 +7,7 @@ restricted DuckDB connection (#35) remain the barriers for anything this check m
 """
 
 from collections.abc import Collection
+from typing import NoReturn
 
 from sqlglot import exp, parse
 from sqlglot.dialects.dialect import Dialect
@@ -44,6 +45,10 @@ FORBIDDEN_NODES = (
 FORBIDDEN_FUNCTION_PREFIXES = (
     "pg_",
     "lo_",
+    "inet_",
+    "txid_",
+    "to_reg",
+    "acl",
     "dblink",
     "read_",
     "query",
@@ -59,8 +64,19 @@ FORBIDDEN_FUNCTION_PREFIXES = (
     "enable_",
     "disable_",
 )
-FORBIDDEN_FUNCTION_SUFFIXES = ("_scan",)
+FORBIDDEN_FUNCTION_SUFFIXES = ("_scan", "_privilege", "_description")
 FORBIDDEN_FUNCTION_PARTS = ("_to_xml",)
+CONNECTION_KEYWORDS = frozenset(
+    {
+        "user",
+        "current_user",
+        "current_role",
+        "session_user",
+        "system_user",
+        "current_catalog",
+        "current_schema",
+    }
+)
 FORBIDDEN_FUNCTIONS = frozenset(
     {
         "current_setting",
@@ -80,6 +96,11 @@ FORBIDDEN_FUNCTIONS = frozenset(
         "truncate_duckdb_logs",
         "write_log",
         "json_serialize_plan",
+        "version",
+        "current_version",
+        "current_database",
+        "current_schemas",
+        "makeaclitem",
     }
 )
 
@@ -120,9 +141,15 @@ def _validate(sql: str, dialect: str, allowed_tables: frozenset[str]) -> None:
         if isinstance(node, exp.Func):
             name = node.name if isinstance(node, exp.Anonymous) else node.sql_name()
             _check_function_name(name)
-        if isinstance(node, exp.Column) and node.table:
-            for part in node.parts[1:]:
-                _check_function_name(part.name)
+            _check_connection_keyword(name)
+        if isinstance(node, exp.Column):
+            if node.table:
+                for part in node.parts[1:]:
+                    _check_function_name(part.name)
+            elif _reads_as_keyword(node.this, dialect):
+                _check_connection_keyword(node.name)
+        if isinstance(node, exp.ObjectIdentifier):
+            raise SQLValidationError(f"A cast to {node.name.upper()} is not allowed")
         if isinstance(node, exp.Dot):
             _check_function_name(node.name)
         if isinstance(node, exp.Lateral) and not isinstance(node.this, exp.Subquery):
@@ -140,7 +167,23 @@ def _check_function_name(name: str) -> None:
         or name.endswith(FORBIDDEN_FUNCTION_SUFFIXES)
         or any(part in name for part in FORBIDDEN_FUNCTION_PARTS)
     ):
-        raise SQLValidationError(f"Function {name} is not allowed")
+        _refuse_function(name)
+
+
+def _check_connection_keyword(name: str) -> None:
+    if name.lower() in CONNECTION_KEYWORDS:
+        _refuse_function(name.lower())
+
+
+def _reads_as_keyword(identifier: exp.Expr, dialect: str) -> bool:
+    """Unquoted, `user` is the connected account, not a column. DuckDB also reads `"user"` so
+    when no column has that name: `t."user"` stays a column in both dialects.
+    """
+    return isinstance(identifier, exp.Identifier) and (not identifier.quoted or dialect == "duckdb")
+
+
+def _refuse_function(name: str) -> NoReturn:
+    raise SQLValidationError(f"Function {name} is not allowed")
 
 
 def _check_table(table: exp.Table, allowed_tables: frozenset[str]) -> None:

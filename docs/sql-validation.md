@@ -45,6 +45,7 @@ Dangerous functions are refused by family, in both dialects. PostgreSQL also rea
 | Large objects and remote connections | `lo_*`, `dblink*` |
 | A query given as text | `query*`, `*_to_xml*`, `ts_stat`, `ts_rewrite`, `json_execute*`, `json_serialize_plan` (plans the query and reveals settings) |
 | Sequence writes | `nextval`, `setval` |
+| The connection, the server and the accounts: results reach the model and the traces | `inet_*` (server and client address), `version`, `current_user`, `session_user`, `user`, `current_role`, `system_user`, `current_database`, `current_catalog`, `current_schema(s)`, `txid_*`, `to_reg*`, `acl*`, `makeaclitem`, `*_privilege`, `*_description`; casts to PostgreSQL object types (`::regrole`, `::regclass`). Unquoted, `user` and `current_role` are refused even where a column is expected, since they return the account name; DuckDB also reads `"user"` that way, so a real column is written `t."user"` |
 | DuckDB files, extensions, metadata and secrets | `read_*`, `*_scan`, `parquet_*`, `iceberg_*`, `delta_*`, `load_*`, `glob`, `sniff_csv`, `duckdb_*`, `pragma_*`, `which_secret`, `getenv` |
 | DuckDB settings, logs and checkpoints | `enable_*`, `disable_*`, `checkpoint`, `force_checkpoint`, `truncate_duckdb_logs`, `write_log` |
 

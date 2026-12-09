@@ -25,8 +25,8 @@ class SubTask(Record):
 
     id: str = Field(pattern=STEP_ID)
     agent: AgentName
-    task: NonEmptyStr
-    reason: NonEmptyStr
+    task: NonEmptyStr = Field(min_length=1, max_length=1000)
+    reason: NonEmptyStr = Field(min_length=1, max_length=1000)
     depends_on: tuple[str, ...] = ()
 
 
@@ -78,8 +78,10 @@ def plan_errors(steps: tuple[SubTask, ...]) -> list[str]:
             errors.append(f"sql_analyst step {step.id!r} must depend on a discovery step")
         if step.agent == "validator":
             checked = [d for d in step.depends_on if d in seen and seen[d].agent == "sql_analyst"]
-            if not checked:
-                errors.append(f"validator step {step.id!r} must depend on a sql_analyst step")
+            if len(checked) != 1:
+                errors.append(
+                    f"validator step {step.id!r} must depend on exactly one sql_analyst step"
+                )
             needed_by_validator.update(checked)
         seen.setdefault(step.id, step)
 

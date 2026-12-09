@@ -10,15 +10,62 @@ the same table names, so one question works on both sources.
 - `execute` first calls `validate_query` (`docs/sql-validation.md`), then runs that exact string
   as a single statement. A refused query raises `SQLValidationError`: the model must rewrite it.
 - Values go through `to_json_value`: NaN and infinity become `null`, dates become ISO strings.
-- A result keeps at most `capabilities.max_rows` rows. `truncated` is true when rows were cut, so
-  the model never takes a partial result for a complete one.
+- Rows are fetched 25 at a time (`ResultCollector`), and fetching stops at `max_rows` or before
+  the result passes `max_result_chars`: the rest is never loaded. `truncated` is true when rows
+  were cut, so the model never takes a partial result for a complete one.
+- The size is the column names and rows as JSON with non-ASCII characters escaped, the form the
+  model receives: an accented letter counts 6 characters, an emoji 12. Column names count too:
+  DuckDB `PIVOT` builds them from the data. Column names alone, or a single row, longer than
+  `max_result_chars` raise `ConnectorError`: the model must aggregate or select fewer columns.
+- A query running longer than `query_timeout` is stopped in the database, not only waited for,
+  and raises `ConnectorError` ("ran longer than N seconds").
 - Any other failure raises `ConnectorError`. Its message is sent to the model and stored in
   traces: it never contains absolute paths or connection settings.
+
+## Limits
+
+Both connectors take one `ConnectorLimits` (`src/askmydata/connectors/base.py`):
+
+| Limit | Default | Applies to |
+|---|---|---|
+| `max_rows` | 1000 | both |
+| `max_result_chars` | 64 000 | both. The model context is 32 000 tokens (`ContextLimits`), about 128 000 characters |
+| `query_timeout` | 30 s | both |
+| `connect_timeout` | 10 s | PostgreSQL: opening the pool, and waiting for a free connection |
+| `pool_size` | 4 | PostgreSQL |
+| `duckdb_memory_mb`, `duckdb_threads` | 512, 2 | DuckDB: the connection that loads the files and the one that queries them, set before the configuration is locked |
+
+```python
+limits = ConnectorLimits(query_timeout=10, max_rows=200)
+connector = await PostgresConnector.open(limits=limits)
+```
+
+The PostgreSQL read-only account also has its own limits, set by
+`docker/postgres/initdb/20-create-reader.sh` and checked by `check-reader-role.sh`: at most 20
+connections (`CONNECTION LIMIT`) and 1 GB of temporary files per connection (`temp_file_limit`,
+which only a superuser can change), so at most 20 GB on the server disk. An existing database gets
+them with:
+
+```sh
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v reader="$POSTGRES_READER_USER"' <<'SQL'
+ALTER ROLE :"reader" CONNECTION LIMIT 20;
+ALTER ROLE :"reader" SET temp_file_limit = '1GB';
+SQL
+```
+
+### What the limits do not cover
+
+One huge value built by a function, such as `range(100000000)` or `repeat('x', 2000000000)` in
+DuckDB, or a `string_agg` of up to 1 GB in PostgreSQL, is outside the database memory limits and
+is fully loaded by the driver before `max_result_chars` can refuse it; a batch of 25 large rows
+is loaded before it is measured. DuckDB also checks for
+interruption only between steps, so such a query can stop well after `query_timeout`. Only a
+memory limit on the process (the container running the backend) bounds these cases.
 
 ## PostgreSQL (`PostgresConnector`)
 
 ```python
-connector = await PostgresConnector.open(max_rows=1000)
+connector = await PostgresConnector.open()
 ```
 
 With no connection string, it connects with the `PG*` variables (`PGHOST`, `PGPORT`, `PGDATABASE`,
@@ -36,19 +83,20 @@ the source opens.
 | Several statements in one string | refused by validation, and by the server: a cursor accepts one statement only |
 | Types with no JSON form (`money`, `point`, `xml`, …) | results are read as text, so they arrive as PostgreSQL writes them (`$1.00`, `(1,2)`) |
 | Session state left by a query (settings, advisory locks, cursors) | the pool runs `DISCARD ALL` before a connection is used again |
-| Parallel agents | a pool of `pool_size` connections (4 by default); extra queries wait `timeout` seconds for a free one, then fail with a "retry later" message |
-| A cancelled `execute()` (timeout, client gone) | psycopg cancels the query on the server and the caller gets `CancelledError`; `aclose()` closes the pool, so no query can start, then cancels the running ones |
+| Parallel agents | a pool of `pool_size` connections; extra queries wait `connect_timeout` seconds for a free one, then fail with a "retry later" message |
+| A query over `query_timeout` | each transaction sets `statement_timeout` (`set_config(..., true)`, the transaction's own value): the account cannot rely on a role-level value it could change, and the pool's `DISCARD ALL` cannot remove it. Each fetch of the cursor is a statement with its own timeout: a query slow across many fetches is stopped by the limit on the whole call (next row) |
+| A query cancelled because the source is closing | reported as "The PostgreSQL source is closed", not as a timeout |
+| The server does not answer, or fetches keep the call running | the whole call stops `query_timeout` + 5 s after it started; psycopg then cancels the query, and closes the connection if the cancel fails within 5 s. The query keeps running on the server only until its `statement_timeout` |
+| A cancelled `execute()` (client gone) | psycopg cancels the query on the server and the caller gets `CancelledError`; cancelled twice, it closes the connection. `aclose()` closes the pool, so no query can start, then cancels the running ones |
 | Connection errors contain host, port and user | replaced by `Cannot reach the PostgreSQL source`; a query error keeps only the server's primary message |
 | `jsonb` nested deeper than the converter accepts, or a `RecursionError` while decoding it | `ConnectorError` |
 | `NaN` and `Infinity` in `real`, `double precision` and `numeric` | become `null`; other `numeric` values stay exact (text when a float would lose precision) |
 | `'infinity'::date` | the driver cannot convert it: the query fails with `date too large` |
 
-No statement timeout is set yet (#36): a query runs until it ends or is cancelled.
-
 ## CSV files (`CsvConnector`)
 
 ```python
-connector = await CsvConnector.open(Path("data"), max_rows=1000)
+connector = await CsvConnector.open(Path("data"))
 ```
 
 Every `<root>/<schema>/<table>.csv` file becomes the table `schema.table`. Names must be lowercase
@@ -69,8 +117,11 @@ Opening the source:
 Data is read once: a file changed afterwards is seen only after reopening the source.
 
 Each query runs on a new cursor, closed afterwards, in a worker thread: queries can run in parallel
-and a temporary view lasts only for its own query. Cancelling `execute()` (a timeout, a client that
-disconnects) interrupts the query in DuckDB instead of letting it run in the background.
+and a temporary view lasts only for its own query. Passing `query_timeout`, or cancelling
+`execute()` (a client that disconnects), interrupts the query in DuckDB instead of letting it run
+in the background. The interrupt is repeated until the query ends: when every worker thread is
+busy, the query starts after the timeout, and a single interrupt sent before it starts does
+nothing.
 
 Column names come from user files: they are kept as written (duplicates become `a_1`, empty names
 `column2`) and must be quoted in SQL when they are not plain names. Names containing control
@@ -112,6 +163,4 @@ system catalogs. Behind it:
 | `NaN` and infinity in `DOUBLE` columns, lists, structs and maps | become `null` |
 | Paths in DuckDB errors | replaced by `<path>` (a path containing a space is only cut at the space) |
 | `'infinity'::DATE` | returned as `9999-12-31` by the driver |
-
-Memory, thread and time limits are not set yet (#36): a query can still use a lot of memory or
-time, for example `SELECT range(1000000000)`.
+| A query using a lot of memory for tables, joins, sorts or aggregates | `duckdb_memory_mb` stops it with an out-of-memory error; nothing spills to disk (`temp_directory` is empty) |

@@ -1,12 +1,14 @@
 import shutil
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 import duckdb
 import pytest
 
-from askmydata.connectors.restricted_duckdb import connect_read_only
+from askmydata.connectors import ConnectorLimits
+from askmydata.connectors.base import DEFAULT_LIMITS
+from askmydata.connectors.restricted_duckdb import connect_read_only, connect_writable
 
 ORDERS_CSV = "order_id,amount\n1,10\n2,20\n"
 
@@ -59,7 +61,7 @@ def files(template: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Fi
 
 @pytest.fixture
 def connection(files: Files) -> Iterator[duckdb.DuckDBPyConnection]:
-    connection = connect_read_only(files.database, [files.orders])
+    connection = connect_read_only(files.database, [files.orders], DEFAULT_LIMITS)
     yield connection
     connection.close()
 
@@ -80,7 +82,7 @@ def test_views_and_allowed_files_can_be_read(
 
 
 def test_relative_paths_are_made_absolute(files: Files) -> None:
-    with connect_read_only(files.database, [Path("data/orders.csv")]) as connection:
+    with connect_read_only(files.database, [Path("data/orders.csv")], DEFAULT_LIMITS) as connection:
         assert connection.execute("SELECT count(*) FROM orders").fetchall() == [(2,)]
 
 
@@ -133,7 +135,7 @@ def test_spill_directory_cannot_be_written(files: Files, sql: str) -> None:
     spill = files.root / "sources.duckdb.tmp"
     spill.mkdir()
 
-    with connect_read_only(files.database, [files.orders]) as connection:
+    with connect_read_only(files.database, [files.orders], DEFAULT_LIMITS) as connection:
         assert "Permission Error" in refused(connection, sql.format(spill=spill))
 
     assert list(spill.iterdir()) == []
@@ -144,13 +146,13 @@ def test_symlinks_are_refused(files: Files) -> None:
     link.symlink_to(files.secret)
 
     with pytest.raises(ValueError, match="Not a regular file"):
-        connect_read_only(files.database, [link])
+        connect_read_only(files.database, [link], DEFAULT_LIMITS)
 
 
 @pytest.mark.parametrize("name", ["missing.csv", ""])
 def test_missing_files_and_directories_are_refused(files: Files, name: str) -> None:
     with pytest.raises(ValueError, match="Not a regular file"):
-        connect_read_only(files.database, [files.data / name])
+        connect_read_only(files.database, [files.data / name], DEFAULT_LIMITS)
 
 
 @pytest.mark.parametrize(
@@ -195,7 +197,23 @@ def test_network_and_extensions_are_disabled(
         "SET lock_configuration = false",
         "SET autoinstall_known_extensions = true",
         "RESET enable_external_access",
+        "SET memory_limit = '64GB'",
+        "SET threads = 64",
     ],
 )
 def test_settings_are_locked(connection: duckdb.DuckDBPyConnection, sql: str) -> None:
     assert "configuration has been locked" in refused(connection, sql)
+
+
+@pytest.mark.parametrize("connect", [connect_read_only, connect_writable])
+def test_memory_and_threads_are_limited_on_both_connections(
+    files: Files, connect: Callable[..., duckdb.DuckDBPyConnection]
+) -> None:
+    limits = ConnectorLimits(duckdb_memory_mb=100, duckdb_threads=3)
+
+    with connect(files.database, [], limits) as connection:
+        settings = connection.execute(
+            "SELECT current_setting('memory_limit'), current_setting('threads')"
+        ).fetchone()
+
+    assert settings == ("95.3 MiB", 3)

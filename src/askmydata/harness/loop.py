@@ -93,7 +93,10 @@ class AgentLoop:
             if state.iterations == 0:
                 messages = tuple(_without_provider_data(m) for m in state.messages)
                 started = SessionStartedPayload(
-                    agent=self.agent, system_prompt=self.system_prompt or None, messages=messages
+                    agent=self.agent,
+                    parent_session_id=state.parent_session_id,
+                    system_prompt=self.system_prompt or None,
+                    messages=messages,
                 )
                 self._record(state, started)
             stop_reason = await self._run_turns(state)
