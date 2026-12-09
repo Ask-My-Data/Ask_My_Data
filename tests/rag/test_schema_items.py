@@ -138,12 +138,16 @@ def test_the_e5_embedder_prefixes_passages_and_normalizes(monkeypatch: pytest.Mo
         sys.modules, "sentence_transformers", SimpleNamespace(SentenceTransformer=Model)
     )
 
-    vectors = E5Embedder().embed_passages(["Table shop.orders"])
+    embedder = E5Embedder()
+    vectors = embedder.embed_passages(["Table shop.orders"])
+    query = embedder.embed_query("Combien de commandes ?")
 
     assert vectors == [[0.5, 0.25]]
+    assert query == [0.5, 0.25]
     assert calls == [
         (EMBEDDING_MODEL, (EMBEDDING_MODEL_REVISION, "cpu")),
         ("encode", (["passage: Table shop.orders"], True)),
+        ("encode", (["query: Combien de commandes ?"], True)),
     ]
 
 

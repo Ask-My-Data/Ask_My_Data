@@ -24,12 +24,56 @@ A join question rarely names the joined column: the join passage lets a search f
   or the new one, never a mix. The table is locked against other writes meanwhile, so two runs
   at once cannot both delete then both insert; reads are not blocked.
 
+## Schema search
+
+`search_schema(question, source, embedder, search_conninfo())` returns the passages of one source
+closest to a question, best first, each with its provenance, its score and its rank in each search:
+
+- **vector**: cosine distance between the question (prefixed `query: `) and each passage. It
+  matches meaning across languages: a French question finds English passages;
+- **keywords**: PostgreSQL full text (`simple` configuration, `.` and `_` split names, so
+  `consumption kwh` matches `consumption_kwh`). A passage needs one word of the question, and
+  `ts_rank_cd` divided by the log of its length puts short, precise passages first. It finds
+  exact technical names that vectors can miss;
+- **fusion**: each search keeps its 50 best passages, and each passage scores
+  `1 / (60 + rank)` per search that found it (reciprocal rank fusion). Ranks only: the two
+  searches never need comparable scores.
+
+The question is only ever a query parameter, and its words become quoted literals of the text
+query: no operator of the question (`&`, `!`, `:*`) is interpreted. A source holds a few hundred
+passages, so both searches scan the table and are exact: no approximate vector index.
+
+`mode="vector"` or `mode="keyword"` keeps one search, to measure what each brings.
+
+### Quality
+
+`uv run --group embeddings --env-file .env python -m askmydata.rag.quality` indexes the Compose
+PostgreSQL with e5 and asks 24 hand-written questions (French and English) whose expected tables
+are known. The questions are written for this measure only, never taken from the benchmark corpus
+or `docs/evaluation/`, so tuning the search cannot leak the benchmark.
+
+| Search | Recall@3 | MRR |
+|---|---|---|
+| vector | 0.94 | 1.00 |
+| keyword | 0.35 | 0.35 |
+| hybrid | 0.97 | 0.98 |
+
+Recall@3: share of the expected tables among the tables of the 3 best passages. MRR: mean of
+`1 / rank` of the first passage on an expected table. With 7 tables, vectors alone already do
+well; keywords alone are weak because most questions are in French and the passages in English.
+Fusion finds more of the expected tables (questions on joins), and its first passage is slightly
+less often right, when a keyword match on a wrong table ranks high.
+
 ## Accounts
 
-The index is written with its own account (`RAG_PGUSER`, `RAG_PGPASSWORD`), which owns the `rag`
-schema and cannot read the dataset tables. It creates `rag.schema_items` on its first run. The
-read-only account used by the connectors, and so by the SQL the model writes, has no right on the
-`rag` schema: it cannot read the index, whether the table exists yet or not.
+| Account | Variables | Rights |
+|---|---|---|
+| indexing | `RAG_PGUSER`, `RAG_PGPASSWORD` | owns the `rag` schema and creates `rag.schema_items` on its first run; cannot read the dataset tables |
+| search | `SEARCH_PGUSER`, `SEARCH_PGPASSWORD` | reads the `rag` tables (`USAGE` and default `SELECT`), read-only transactions; cannot write, create or read the dataset tables |
+
+`backend` receives the search account, never the indexing one. The read-only account used by the
+connectors, and so by the SQL the model writes, has no right on the `rag` schema: it cannot read
+the index, whether the table exists yet or not.
 
 ## Embeddings
 
@@ -42,4 +86,4 @@ uv sync --group embeddings
 ```
 
 PyTorch comes from its CPU-only index, so no CUDA library is installed. e5 expects `passage: `
-before an indexed text. Tests never load the model: they use a fake `Embedder`.
+before an indexed text and `query: ` before a question. Tests never load the model: they use a fake `Embedder`.

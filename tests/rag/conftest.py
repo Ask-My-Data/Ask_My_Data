@@ -1,0 +1,63 @@
+import asyncio
+import math
+import re
+import zlib
+from collections.abc import Callable, Iterator, Sequence
+
+import psycopg
+import pytest
+
+from askmydata.connectors import PostgresConnector
+from askmydata.rag import EMBEDDING_DIMENSIONS, Embedder, index_conninfo, index_schema
+
+TEST_SOURCE = "test-postgres"
+
+
+class WordsEmbedder:
+    """Stands for e5 in tests: texts sharing words get close vectors."""
+
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    def embed_passages(self, texts: Sequence[str]) -> list[list[float]]:
+        return [self._vector(text) for text in texts]
+
+    def embed_query(self, question: str) -> list[float]:
+        self.queries.append(question)
+        return self._vector(question)
+
+    def _vector(self, text: str) -> list[float]:
+        vector = [0.0] * EMBEDDING_DIMENSIONS
+        for word in re.findall(r"[a-z0-9]+", text.lower()):
+            vector[zlib.crc32(word.encode()) % EMBEDDING_DIMENSIONS] += 1.0
+        norm = math.sqrt(sum(value * value for value in vector)) or 1.0
+        return [value / norm for value in vector]
+
+
+@pytest.fixture
+def embedder() -> WordsEmbedder:
+    return WordsEmbedder()
+
+
+@pytest.fixture
+def source() -> str:
+    return TEST_SOURCE
+
+
+@pytest.fixture
+def index_postgres(embedder: Embedder) -> Iterator[Callable[[], int]]:
+    """Indexes the Compose PostgreSQL as `TEST_SOURCE`, removed after the test."""
+
+    def index() -> int:
+        async def scenario() -> int:
+            connector = await PostgresConnector.open()
+            try:
+                return await index_schema(connector, TEST_SOURCE, embedder, index_conninfo())
+            finally:
+                await connector.aclose()
+
+        return asyncio.run(scenario())
+
+    yield index
+    with psycopg.connect(index_conninfo()) as connection:
+        connection.execute("DELETE FROM rag.schema_items WHERE source = %s", [TEST_SOURCE])

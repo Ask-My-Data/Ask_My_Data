@@ -96,9 +96,29 @@ for database in postgres template1; do
 done
 unset ACCOUNT DATABASE
 
+export ACCOUNT=SEARCHER
+printf 'BEGIN;\nCREATE TABLE rag.searcher_check (id integer);\nINSERT INTO rag.searcher_check VALUES (1);\nCOMMIT;\n' | ACCOUNT=INDEXER as_account >/dev/null
+allowed "searcher: read the retrieval index" "SELECT id FROM rag.searcher_check"
+refused "$READ_ONLY" "searcher: write in the default transaction" "INSERT INTO rag.searcher_check VALUES (2)"
+refused "$DENIED" "searcher: write to the retrieval index" "$(read_write 'INSERT INTO rag.searcher_check VALUES (2)')"
+refused "$DENIED" "searcher: delete from the retrieval index" "$(read_write 'DELETE FROM rag.searcher_check')"
+refused "$DENIED" "searcher: create a table in rag" "$(read_write 'CREATE TABLE rag.extra (id integer)')"
+for csv in data/*/*.csv; do
+    dataset=$(basename "$(dirname "$csv")")
+    table=$(basename "$csv" .csv)
+    refused "$DENIED" "searcher: read $dataset.$table" "SELECT 1 FROM \"$dataset\".\"$table\" LIMIT 1"
+done
+refused "$DENIED" "searcher: create a temporary table" "$(read_write 'CREATE TEMPORARY TABLE extra (id integer)')"
+refused "$DENIED" "searcher: read a server file" "SELECT pg_read_file('/etc/passwd')"
+for database in postgres template1; do
+    DATABASE=$database refused "$DENIED" "searcher: connect to the $database database" "SELECT 1"
+done
+printf 'DROP TABLE rag.searcher_check;\n' | ACCOUNT=INDEXER as_account >/dev/null
+unset ACCOUNT DATABASE
+
 if docker compose exec -T postgres sh -c '
-    for a in POSTGRES_PASSWORD POSTGRES_READER_PASSWORD POSTGRES_INDEXER_PASSWORD; do
-        for b in POSTGRES_PASSWORD POSTGRES_READER_PASSWORD POSTGRES_INDEXER_PASSWORD; do
+    for a in POSTGRES_PASSWORD POSTGRES_READER_PASSWORD POSTGRES_INDEXER_PASSWORD POSTGRES_SEARCHER_PASSWORD; do
+        for b in POSTGRES_PASSWORD POSTGRES_READER_PASSWORD POSTGRES_INDEXER_PASSWORD POSTGRES_SEARCHER_PASSWORD; do
             [ "$a" = "$b" ] && continue
             case "$(printenv "$a")" in *"$(printenv "$b")"*) exit 0 ;; esac
         done
@@ -109,13 +129,17 @@ else
     pass "passwords: all different"
 fi
 
-superuser_password=$(docker compose exec -T postgres printenv POSTGRES_PASSWORD)
 if ! backend_env=$(docker compose run --rm --no-deps --entrypoint env backend) || [ -z "$backend_env" ]; then
     fail "backend environment" "cannot be read"
-elif printf '%s' "$backend_env" | grep -qF "$superuser_password"; then
-    fail "backend environment" "contains the superuser password"
 else
-    pass "backend environment: no superuser password"
+    for account in POSTGRES POSTGRES_INDEXER; do
+        password=$(docker compose exec -T postgres printenv "${account}_PASSWORD")
+        if printf '%s' "$backend_env" | grep -qF "$password"; then
+            fail "backend environment" "contains the $account password"
+        else
+            pass "backend environment: no $account password"
+        fi
+    done
 fi
 
 exit $status

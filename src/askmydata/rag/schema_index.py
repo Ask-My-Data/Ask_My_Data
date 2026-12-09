@@ -1,19 +1,18 @@
 """Writes the passages of a source's schema and their vectors to `rag.schema_items`.
 
-Only the indexing account (`RAG_PGUSER`) can use the `rag` schema; the read-only account of the
-connectors cannot. Rules and reasons: `docs/rag.md`.
+Only the indexing account (`RAG_PGUSER`) can write the `rag` schema; the read-only account of the
+connectors cannot read it. Rules and reasons: `docs/rag.md`.
 """
 
 import asyncio
-import os
-from collections.abc import Mapping
 
 import psycopg
-from psycopg.conninfo import make_conninfo
 
 from askmydata.connectors.base import Connector
 from askmydata.rag.embeddings import EMBEDDING_DIMENSIONS, Embedder
 from askmydata.rag.schema_items import schema_items
+
+SEARCH_TEXT = "to_tsvector('simple', translate({}, '._', '  '))"
 
 CREATE_TABLE = f"""
 CREATE TABLE IF NOT EXISTS rag.schema_items (
@@ -24,18 +23,14 @@ CREATE TABLE IF NOT EXISTS rag.schema_items (
     column_name text,
     declared_in text,
     content text NOT NULL,
-    embedding vector({EMBEDDING_DIMENSIONS}) NOT NULL
+    embedding vector({EMBEDDING_DIMENSIONS}) NOT NULL,
+    search tsvector GENERATED ALWAYS AS ({SEARCH_TEXT.format("content")}) STORED
 )"""
 
 INSERT = """
 INSERT INTO rag.schema_items
     (source, kind, table_name, column_name, declared_in, content, embedding)
 VALUES (%s, %s, %s, %s, %s, %s, %s::vector)"""
-
-
-def index_conninfo(environ: Mapping[str, str] = os.environ) -> str:
-    """The indexing account from `RAG_PGUSER` and `RAG_PGPASSWORD`; the server from `PG*`."""
-    return make_conninfo(user=environ["RAG_PGUSER"], password=environ["RAG_PGPASSWORD"])
 
 
 async def index_schema(connector: Connector, source: str, embedder: Embedder, conninfo: str) -> int:

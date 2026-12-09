@@ -55,8 +55,9 @@ The CI scans the whole Git history for secrets with [gitleaks](https://github.co
 | `POSTGRES_USER` | Database setup only | Superuser: creates the tables, loads the CSV files, creates the two other accounts and the `vector` extension |
 | `POSTGRES_READER_USER` | The application | Reads the dataset tables of the application database and cannot connect to the others. Cannot write, change the schema, create temporary tables or large objects, run server commands or read server files. Its transactions are read-only by default, but the account can turn this off for its own session, so the connector must run each query in a read-only transaction (#28) |
 | `POSTGRES_INDEXER_USER` | Writing the retrieval index (`docs/rag.md`) | Owns the `rag` schema and nothing else: cannot read the dataset tables, create schemas, run server commands or read server files. The read-only account cannot read `rag` |
+| `POSTGRES_SEARCHER_USER` | Searching the retrieval index | Reads the `rag` tables only, in read-only transactions: cannot write the index, create tables or read the dataset tables |
 
-`backend` only receives the read-only account, as the standard PostgreSQL variables `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` and `PGPASSWORD`. On the host, the indexing account is `RAG_PGUSER` and `RAG_PGPASSWORD`. The three passwords must differ.
+`backend` receives the read-only account, as the standard PostgreSQL variables `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` and `PGPASSWORD`, and the search account as `SEARCH_PGUSER` and `SEARCH_PGPASSWORD`. On the host, the indexing account is `RAG_PGUSER` and `RAG_PGPASSWORD`. The four passwords must differ.
 
 Accounts are created when the database volume is empty: after adding one, recreate it with `docker compose down --volumes`.
 
@@ -75,7 +76,7 @@ docker compose exec postgres sh -c 'PGPASSWORD="$POSTGRES_READER_PASSWORD" psql 
 The CI runs three checks on every pull request:
 
 - `./docker/postgres/check-datasets.sh` compares the row count of every table with its CSV file;
-- `./docker/postgres/check-roles.sh` checks that the read-only account can read every table and that writes, schema changes, server commands, server files and the retrieval index are refused; that the indexing account can only write to `rag`; that no account password contains another; and that `backend` does not receive the superuser password.
+- `./docker/postgres/check-roles.sh` checks that the read-only account can read every table and that writes, schema changes, server commands, server files and the retrieval index are refused; that the indexing account can only write to `rag` and the search account only read it; that no account password contains another; and that `backend` receives neither the superuser nor the indexing password.
 - `uv run pytest -m postgres` runs the tests marked `postgres` (the PostgreSQL connector and the retrieval index). Without `PGHOST` these tests are skipped, and the CI fails instead of skipping them.
 
 ## Development commands
