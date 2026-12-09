@@ -1,3 +1,4 @@
+import json
 import math
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import date, time, timedelta
@@ -7,21 +8,56 @@ from numbers import Integral, Real
 
 from pydantic import JsonValue
 
-from askmydata.connectors.base import ConnectorError, QueryResult
+from askmydata.connectors.base import ConnectorError, ConnectorLimits, QueryResult
 
 MAX_DEPTH = 100
 MAX_INTEGER_DIGITS = 100
+FETCH_BATCH_ROWS = 25
 
 
-def query_result(
-    columns: Sequence[str], rows: Sequence[Sequence[object]], max_rows: int
-) -> QueryResult:
-    """Build the result of rows fetched with `fetchmany(max_rows + 1)`: an extra row means more."""
-    return QueryResult(
-        columns=tuple(columns),
-        rows=tuple(tuple(to_json_value(value) for value in row) for row in rows[:max_rows]),
-        truncated=len(rows) > max_rows,
-    )
+class ResultCollector:
+    """Rows of a query, fetched in batches and kept until `max_rows` or `max_result_chars`.
+
+    Sizes count the JSON the model receives, non-ASCII characters escaped (an emoji counts 12).
+    """
+
+    def __init__(self, columns: Sequence[str], limits: ConnectorLimits) -> None:
+        self._columns = tuple(columns)
+        self._limits = limits
+        self._rows: list[tuple[JsonValue, ...]] = []
+        self._truncated = False
+        self._size = len(json.dumps(self._columns))
+        if self._size > limits.max_result_chars:
+            raise ConnectorError(
+                f"The column names are longer than {limits.max_result_chars} characters:"
+                " select fewer columns"
+            )
+
+    def next_batch_size(self) -> int:
+        """Rows to fetch next, 0 once the result is complete: one row past `max_rows` means more."""
+        if self._truncated:
+            return 0
+        return min(FETCH_BATCH_ROWS, self._limits.max_rows + 1 - len(self._rows))
+
+    def add(self, rows: Sequence[Sequence[object]]) -> None:
+        for row in rows:
+            if len(self._rows) == self._limits.max_rows:
+                self._truncated = True
+                return
+            converted = tuple(to_json_value(value) for value in row)
+            self._size += len(json.dumps(converted)) + len(", ")
+            if self._size > self._limits.max_result_chars:
+                if not self._rows:
+                    raise ConnectorError(
+                        f"One row is longer than {self._limits.max_result_chars} characters:"
+                        " aggregate it or select fewer columns"
+                    )
+                self._truncated = True
+                return
+            self._rows.append(converted)
+
+    def result(self) -> QueryResult:
+        return QueryResult(columns=self._columns, rows=tuple(self._rows), truncated=self._truncated)
 
 
 def to_json_value(value: object) -> JsonValue:

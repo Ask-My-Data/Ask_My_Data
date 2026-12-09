@@ -9,8 +9,9 @@ import psycopg
 import pytest
 from psycopg.types.json import set_json_loads
 
-from askmydata.connectors import ConnectorError, PostgresConnector, QueryResult
+from askmydata.connectors import ConnectorError, ConnectorLimits, PostgresConnector, QueryResult
 from askmydata.connectors import postgres as module
+from askmydata.connectors.base import DEFAULT_LIMITS
 from askmydata.sql import SQLValidationError
 
 pytestmark = pytest.mark.postgres
@@ -20,9 +21,13 @@ ENDLESS = "SELECT count(*) FROM ecommerce.orders a, ecommerce.orders b, ecommerc
 OTHER_QUERIES = "FROM pg_stat_activity WHERE usename = current_user AND pid <> pg_backend_pid()"
 
 
-def with_source[T](use: Callable[[PostgresConnector], Awaitable[T]], **options: Any) -> T:
+def with_source[T](
+    use: Callable[[PostgresConnector], Awaitable[T]],
+    limits: ConnectorLimits = DEFAULT_LIMITS,
+    conninfo: str = "",
+) -> T:
     async def scenario() -> T:
-        connector = await PostgresConnector.open(**options)
+        connector = await PostgresConnector.open(conninfo, limits)
         try:
             return await use(connector)
         finally:
@@ -31,8 +36,8 @@ def with_source[T](use: Callable[[PostgresConnector], Awaitable[T]], **options: 
     return asyncio.run(scenario())
 
 
-def run(sql: str, **options: Any) -> QueryResult:
-    return with_source(lambda connector: connector.execute(sql), **options)
+def run(sql: str, limits: ConnectorLimits = DEFAULT_LIMITS, conninfo: str = "") -> QueryResult:
+    return with_source(lambda connector: connector.execute(sql), limits, conninfo)
 
 
 @pytest.fixture
@@ -58,11 +63,9 @@ def no_query_left() -> Iterator[None]:
         connection.execute(f"SELECT pg_cancel_backend(pid) {OTHER_QUERIES} AND state = 'active'")
 
 
-async def active_queries(text: str) -> list[str]:
+async def active_queries() -> list[str]:
     async with await psycopg.AsyncConnection.connect() as connection:
-        cursor = await connection.execute(
-            f"SELECT query {OTHER_QUERIES} AND state = 'active' AND strpos(query, %s) > 0", [text]
-        )
+        cursor = await connection.execute(f"SELECT query {OTHER_QUERIES} AND state = 'active'")
         return [row[0] for row in await cursor.fetchall()]
 
 
@@ -124,7 +127,7 @@ def test_results_are_cut_at_max_rows_and_say_so() -> None:
         sql = "SELECT order_id FROM ecommerce.orders ORDER BY order_id"
         return await connector.execute(sql), await connector.execute(f"{sql} LIMIT 3")
 
-    cut, complete = with_source(use, max_rows=3)
+    cut, complete = with_source(use, ConnectorLimits(max_rows=3))
 
     assert (cut.rows, cut.truncated) == (((1,), (2,), (3,)), True)
     assert (len(complete.rows), complete.truncated) == (3, False)
@@ -134,10 +137,30 @@ def test_a_huge_result_is_cut_on_the_server_not_after_loading_it() -> None:
     sql = "SELECT a.order_id FROM ecommerce.orders a, ecommerce.orders b, ecommerce.orders c"
     start = time.perf_counter()
 
-    result = run(sql, max_rows=10)
+    result = run(sql, ConnectorLimits(max_rows=10))
 
     assert (len(result.rows), result.truncated) == (10, True)
     assert time.perf_counter() - start < 2
+
+
+def test_results_are_cut_before_passing_the_size_limit() -> None:
+    sql = "SELECT order_id, status FROM ecommerce.orders ORDER BY order_id"
+
+    result = run(sql, ConnectorLimits(max_result_chars=100))
+
+    assert result.truncated
+    assert 0 < len(result.rows) < 10
+    assert len(json.dumps(result.rows)) <= 100
+
+
+def test_large_rows_stop_the_fetch_at_the_size_limit_without_loading_the_rest() -> None:
+    sql = "SELECT array_fill(1::numeric, ARRAY[20000]) FROM ecommerce.orders LIMIT 1001"
+    start = time.perf_counter()
+
+    result = run(sql)
+
+    assert (len(result.rows), result.truncated) == (1, True)
+    assert time.perf_counter() - start < 1.5
 
 
 def test_types_without_a_json_form_are_returned_as_their_postgresql_text() -> None:
@@ -183,7 +206,7 @@ def test_session_state_is_discarded_before_a_connection_is_reused() -> None:
             "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()"
         )
 
-    assert with_source(use, pool_size=1).rows == ((0,),)
+    assert with_source(use, ConnectorLimits(pool_size=1)).rows == ((0,),)
 
 
 def test_queries_run_in_parallel() -> None:
@@ -202,12 +225,68 @@ def test_cancelling_a_query_cancels_it_on_the_server() -> None:
         start = time.perf_counter()
         with pytest.raises(TimeoutError):
             await asyncio.wait_for(connector.execute(ENDLESS), 0.5)
-        return time.perf_counter() - start, await active_queries(ENDLESS)
+        return time.perf_counter() - start, await active_queries()
 
     elapsed, still_running = with_source(use)
 
     assert elapsed < 2
     assert still_running == []
+
+
+def test_a_query_over_the_timeout_is_stopped_by_the_server() -> None:
+    async def use(connector: PostgresConnector) -> tuple[float, list[str]]:
+        start = time.perf_counter()
+        with pytest.raises(ConnectorError, match=r"ran longer than 0\.3 seconds"):
+            await connector.execute(ENDLESS)
+        return time.perf_counter() - start, await active_queries()
+
+    elapsed, still_running = with_source(use, ConnectorLimits(query_timeout=0.3))
+
+    assert elapsed < module.SERVER_TIMEOUT_GRACE
+    assert still_running == []
+
+
+def test_the_timeout_survives_the_reset_of_a_reused_connection() -> None:
+    async def use(connector: PostgresConnector) -> float:
+        await connector.execute("SELECT 1")
+        start = time.perf_counter()
+        with pytest.raises(ConnectorError, match="ran longer than"):
+            await connector.execute(ENDLESS)
+        return time.perf_counter() - start
+
+    limits = ConnectorLimits(pool_size=1, query_timeout=0.3)
+
+    assert with_source(use, limits) < module.SERVER_TIMEOUT_GRACE
+
+
+def test_a_connection_whose_cancel_failed_is_closed_and_the_server_still_stops_the_query(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def lost_cancel(*_: object, **__: object) -> None:
+        pass
+
+    monkeypatch.setattr(psycopg.AsyncConnection, "cancel_safe", lost_cancel)
+
+    async def use(connector: PostgresConnector) -> tuple[list[str], list[str], QueryResult]:
+        query = asyncio.create_task(connector.execute(ENDLESS))
+        await asyncio.sleep(0.3)
+        query.cancel()
+        await asyncio.sleep(0)
+        query.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await query
+        after_cancel = await active_queries()
+        async with asyncio.timeout(3):
+            while await active_queries():
+                await asyncio.sleep(0.05)
+        return after_cancel, await active_queries(), await connector.execute("SELECT 1")
+
+    limits = ConnectorLimits(pool_size=1, query_timeout=0.5)
+    after_cancel, after_timeout, next_result = with_source(use, limits)
+
+    assert after_cancel
+    assert after_timeout == []
+    assert next_result.rows == ((1,),)
 
 
 def test_closing_cancels_running_queries() -> None:
@@ -216,9 +295,9 @@ def test_closing_cancels_running_queries() -> None:
         query = asyncio.create_task(connector.execute(ENDLESS))
         await asyncio.sleep(0.5)
         await asyncio.wait_for(connector.aclose(), 2)
-        with pytest.raises(ConnectorError, match="cancel"):
+        with pytest.raises(ConnectorError, match="source is closed"):
             await query
-        return await active_queries(ENDLESS)
+        return await active_queries()
 
     assert asyncio.run(scenario()) == []
 
@@ -231,7 +310,7 @@ def test_closing_cancels_a_query_started_while_closing() -> None:
         second = asyncio.create_task(connector.execute(ENDLESS))
         await asyncio.wait_for(connector.aclose(), 2)
         await asyncio.wait_for(asyncio.gather(first, second, return_exceptions=True), 2)
-        return await active_queries(ENDLESS)
+        return await active_queries()
 
     assert asyncio.run(scenario()) == []
 
@@ -258,7 +337,7 @@ def test_a_full_pool_says_the_source_is_busy() -> None:
         running.cancel()
         await asyncio.gather(running, return_exceptions=True)
 
-    with_source(use, pool_size=1, timeout=0.3)
+    with_source(use, ConnectorLimits(pool_size=1, connect_timeout=0.3))
 
 
 def test_closing_refuses_later_queries() -> None:
@@ -280,7 +359,9 @@ def test_server_errors_keep_only_the_server_message() -> None:
 
 def test_connection_errors_do_not_reveal_connection_settings() -> None:
     with pytest.raises(ConnectorError) as error:
-        asyncio.run(PostgresConnector.open("password=wrong-password", timeout=0.2))
+        asyncio.run(
+            PostgresConnector.open("password=wrong-password", ConnectorLimits(connect_timeout=0.2))
+        )
 
     assert str(error.value) == module.CANNOT_CONNECT
 
