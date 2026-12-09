@@ -26,7 +26,7 @@ from askmydata.agents.supervisor.delegation.models import (
     StepOutput,
 )
 from askmydata.agents.supervisor.delegation.tracking import Tracker
-from askmydata.agents.supervisor.plan import Plan, SubTask
+from askmydata.agents.supervisor.planning.plan import Plan, SubTask
 
 
 class PlanRun:
