@@ -70,6 +70,11 @@ refused "$DENIED" "import a server file" "$(read_write "SELECT lo_import('/etc/p
 refused "$DENIED" "create a large object" "$(read_write "SELECT lo_from_bytea(0, 'x'::bytea)")"
 refused "$DENIED" "become a file reader" "SET ROLE pg_read_server_files"
 refused "$DENIED" "become a command runner" "SET ROLE pg_execute_server_program"
+refused "$DENIED" "lift the temporary file limit" "SET temp_file_limit = -1"
+allowed "temporary files are limited" \
+    "SELECT 1 / (current_setting('temp_file_limit') <> '-1')::int"
+allowed "connections are limited" \
+    "SELECT 1 / (rolconnlimit > 0)::int FROM pg_roles WHERE rolname = current_user"
 
 for database in postgres template1; do
     DATABASE=$database refused "$DENIED" "connect to the $database database" "SELECT 1"

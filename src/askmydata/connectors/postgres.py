@@ -3,29 +3,32 @@
 Rules and reasons: `docs/connectors.md`.
 """
 
+import asyncio
 from typing import Self
 
 import psycopg
 from psycopg_pool import AsyncConnectionPool, PoolClosed, PoolTimeout
 
 from askmydata.connectors.base import (
-    DEFAULT_MAX_ROWS,
+    DEFAULT_LIMITS,
     Capabilities,
     Column,
     ConnectorError,
+    ConnectorLimits,
     ForeignKey,
     QueryResult,
     Schema,
     Table,
+    timed_out,
 )
-from askmydata.connectors.values import query_result
+from askmydata.connectors.values import ResultCollector
 from askmydata.sql import validate_query
 
 DIALECT = "postgres"
-DEFAULT_POOL_SIZE = 4
-DEFAULT_CONNECT_TIMEOUT = 10.0
+SERVER_TIMEOUT_GRACE = 5.0
 CANNOT_CONNECT = "Cannot reach the PostgreSQL source"
 BUSY = "No PostgreSQL connection was free in time: retry later"
+CLOSED = "The PostgreSQL source is closed"
 
 READABLE_TABLES = """
 c.relkind IN ('r', 'p', 'v', 'm', 'f')
@@ -72,27 +75,24 @@ class PostgresConnector:
     reset before it is used again.
     """
 
-    def __init__(self, pool: AsyncConnectionPool, schema: Schema, max_rows: int) -> None:
+    def __init__(self, pool: AsyncConnectionPool, schema: Schema, limits: ConnectorLimits) -> None:
         self._pool = pool
         self._schema = schema
         self._tables = frozenset(table.name for table in schema.tables)
-        self._capabilities = Capabilities(dialect=DIALECT, supports_joins=True, max_rows=max_rows)
+        self._limits = limits
+        self._capabilities = Capabilities(
+            dialect=DIALECT, supports_joins=True, max_rows=limits.max_rows
+        )
         self._running: set[psycopg.AsyncConnection] = set()
 
     @classmethod
-    async def open(
-        cls,
-        conninfo: str = "",
-        max_rows: int = DEFAULT_MAX_ROWS,
-        pool_size: int = DEFAULT_POOL_SIZE,
-        timeout: float = DEFAULT_CONNECT_TIMEOUT,
-    ) -> Self:
+    async def open(cls, conninfo: str = "", limits: ConnectorLimits = DEFAULT_LIMITS) -> Self:
         """Connect with `conninfo`, or with the `PG*` environment variables when it is empty."""
         pool: AsyncConnectionPool = AsyncConnectionPool(
             conninfo,
             min_size=1,
-            max_size=pool_size,
-            timeout=timeout,
+            max_size=limits.pool_size,
+            timeout=limits.connect_timeout,
             open=False,
             kwargs={"prepare_threshold": None},
             configure=_read_only,
@@ -100,7 +100,7 @@ class PostgresConnector:
             check=AsyncConnectionPool.check_connection,
         )
         try:
-            await pool.open(wait=True, timeout=timeout)
+            await pool.open(wait=True, timeout=limits.connect_timeout)
             async with pool.connection() as connection:
                 schema = await _read_schema(connection)
                 await connection.rollback()
@@ -109,7 +109,7 @@ class PostgresConnector:
             if isinstance(error, Exception):
                 raise _connector_error(error) from error
             raise
-        return cls(pool, schema, max_rows)
+        return cls(pool, schema, limits)
 
     @property
     def capabilities(self) -> Capabilities:
@@ -121,29 +121,48 @@ class PostgresConnector:
     async def execute(self, sql: str) -> QueryResult:
         """Run `sql` once `validate_query` accepts it, alone in a read-only transaction.
 
-        Cancelling the call cancels the query on the server.
+        The server stops it after `query_timeout`; the whole call stops `SERVER_TIMEOUT_GRACE`
+        later even if the server does not answer. Rules and reasons: `docs/connectors.md`.
         """
         validate_query(sql, DIALECT, self._tables)
-        max_rows = self._capabilities.max_rows
+        limits = self._limits
         try:
             async with self._pool.connection() as connection:
                 self._running.add(connection)
                 try:
-                    async with connection.cursor(name="query") as cursor:
-                        await cursor.execute(sql)
-                        columns = [column.name for column in cursor.description or ()]
-                        rows = await cursor.fetchmany(max_rows + 1)
+                    async with asyncio.timeout(limits.query_timeout + SERVER_TIMEOUT_GRACE):
+                        await connection.execute(
+                            "SELECT set_config('statement_timeout', %s, true)",
+                            [str(max(1, round(limits.query_timeout * 1000)))],
+                        )
+                        async with connection.cursor(name="query") as cursor:
+                            await cursor.execute(sql)
+                            result = ResultCollector(
+                                [column.name for column in cursor.description or ()], limits
+                            )
+                            while (size := result.next_batch_size()) and (
+                                rows := await cursor.fetchmany(size)
+                            ):
+                                result.add(rows)
                 finally:
                     self._running.discard(connection)
                     if not connection.closed:
                         await connection.rollback()
         except PoolClosed as error:
-            raise ConnectorError("The PostgreSQL source is closed") from error
+            raise ConnectorError(CLOSED) from error
         except PoolTimeout as error:
             raise ConnectorError(BUSY) from error
+        except TimeoutError as error:
+            raise timed_out(limits.query_timeout) from error
+        except psycopg.errors.QueryCanceled as error:
+            if self._pool.closed:
+                raise ConnectorError(CLOSED) from error
+            raise timed_out(limits.query_timeout) from error
+        except ConnectorError:
+            raise
         except Exception as error:
             raise _connector_error(error) from error
-        return query_result(columns, rows, max_rows)
+        return result.result()
 
     async def aclose(self) -> None:
         """Close the pool, then cancel the queries still running on its connections."""
