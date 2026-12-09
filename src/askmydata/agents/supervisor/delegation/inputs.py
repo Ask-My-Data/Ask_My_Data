@@ -14,7 +14,7 @@ from askmydata.agents.contracts import (
     ValidatorInput,
 )
 from askmydata.agents.supervisor.delegation.models import CapabilitiesLookup, StepOutput
-from askmydata.agents.supervisor.plan import SubTask
+from askmydata.agents.supervisor.planning.plan import SubTask
 from askmydata.connectors import Table
 
 

@@ -36,6 +36,7 @@ from askmydata.harness.models.messages import (
 )
 from askmydata.harness.models.session import SessionState, SessionStateError
 from askmydata.harness.models.supervisor_events import (
+    AnswerPayload,
     ArbitrationCause,
     ArbitrationDecision,
     ArbitrationLimit,
@@ -50,6 +51,7 @@ from askmydata.harness.models.supervisor_events import (
 from askmydata.harness.models.usage import StopReason, TokenUsage
 
 __all__ = [
+    "AnswerPayload",
     "ArbitrationCause",
     "ArbitrationDecision",
     "ArbitrationLimit",

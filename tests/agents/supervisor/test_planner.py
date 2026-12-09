@@ -7,7 +7,7 @@ import pytest
 
 from askmydata.agents import AgentError, RunContext
 from askmydata.agents.supervisor import Plan, Planner
-from askmydata.agents.supervisor.planner import parse_plan, planner_prompt
+from askmydata.agents.supervisor.planning.planner import parse_plan, planner_prompt
 from askmydata.harness.models import (
     AssistantMessage,
     ErrorPayload,

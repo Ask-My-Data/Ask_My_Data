@@ -4,7 +4,8 @@ The supervisor drives every run (F02): it plans the question, delegates the sub-
 specialized agents, tracks them and builds the answer. It never touches the data itself.
 
 Code: `src/askmydata/agents/supervisor/`. This page covers planning (#12), delegation (#13),
-and tracking and arbitration (#14); synthesis (#15) will be added here.
+and tracking and arbitration (#14). The answer and the `Supervisor` entry point (#15) are in
+`docs/answer.md`.
 
 Each agent run, the planner included, has its own session. A `RunContext` gives it its session
 ID, the session that started it and its depth: the user's session has depth 0, and each
@@ -14,7 +15,7 @@ followed through the trace.
 
 ## Planning
 
-`Planner.plan(question)` returns a checked `Plan` (`plan.py`), or raises `AgentError`.
+`Planner.plan(question)` returns a checked `Plan` (`planning/plan.py`), or raises `AgentError`.
 
 ```python
 planner = Planner(llm, EventLog())
@@ -52,7 +53,7 @@ All broken rules are reported together, so one correction can fix them all.
 
 ### How a plan is obtained
 
-1. The model receives the planner prompt (`prompts/planner.md`, added by the loop on every call)
+1. The model receives the planner prompt (`planning/prompts/planner.md`, added by the loop on every call)
    and the question. It has no tools and one model call per attempt.
 2. Its final message must be the plan as JSON (ADR 0003); a Markdown code fence is accepted.
 3. An invalid plan is recorded as an `error` event (`InvalidPlanError`) and sent back to the
