@@ -120,11 +120,19 @@ from the database and are never written by the model.
 If the answer says that documents disagree, or asks you which meaning you want, answer it: the
 system prefers asking over guessing.
 
+## Limits on queries
+
+Each query is bounded: at most 1000 rows, about 64 000 characters, and 30 seconds by default. When
+a result is cut, the answer says so, and the system aggregates or narrows the query instead of
+answering from partial rows.
+
 ## Safety
 
 - The system only reads. Questions that ask to change, delete or create data are refused.
 - The database account used by the application cannot write.
 - Do not put secrets in a question. Traces keep what the model saw, including data rows.
+- Secrets (API key, passwords) are masked in logs and traces, and a scan for secrets runs in the CI
+  and in the pre-commit hook.
 
 ## Troubleshooting
 

@@ -4,14 +4,14 @@ Limits of the system that are known and accepted for now. Each one says where it
 what would remove it. Keep this list up to date: add a limitation when you find or accept one,
 and delete it (in the same pull request) when it is fixed.
 
-**State of this list:** written on 2026-12-08, from the documents and ADRs in `main` at that date.
+**State of this list:** updated on 2026-12-09, from the documents and ADRs in `main` at that date.
 Check the status of the linked issues before relying on a line.
 
 ## Product
 
 | Limitation | Detail | Removed by |
 |---|---|---|
-| Only part of the system is built | The harness, connectors, SQL validation and agent contracts exist. The supervisor is in progress. The three agents, RAG, the backend API and the Web app are not merged. The CLI only has `version`. | #13–#15, #18–#20, #39–#48, #53–#58 |
+| Only part of the system is built | The harness, connectors, SQL validation and agent contracts exist. The supervisor is in progress (planning and delegation are merged). The three agents, RAG, the backend API and the Web app are not merged. The CLI only has `version`. | #13–#15, #18–#20, #39–#48, #53–#58 |
 | No authentication | The API is meant to listen on `127.0.0.1` only. Exposing it on a network needs authentication and a new decision (ADR 0007). | A new issue |
 | One model provider | Only Gemini is implemented. Other providers are planned for the benchmark baselines only. | #70 |
 | Questions and data leave the machine | Gemini is a hosted service: the question, the schema and the rows shown to the model are sent to it. Limits on rows shown to the model reduce this. | #19, #36 |
@@ -37,7 +37,9 @@ From [connectors.md](connectors.md).
 
 | Limitation | Detail | Removed by |
 |---|---|---|
-| Time and memory limits | PostgreSQL has no statement timeout and DuckDB has no memory, thread or time limit yet: `SELECT range(1000000000)` can use a lot of memory. | #36 (in review) |
+| One huge value is not bounded by the database | A value built by one function (`range(100000000)`, `repeat('x', 2000000000)` in DuckDB, a `string_agg` of up to 1 GB in PostgreSQL) is outside the memory limits and is loaded by the driver before the size limit can refuse it. Only a memory limit on the backend container bounds it. | #53 (container limits) |
+| DuckDB interruption is late | DuckDB checks for interruption between steps, so a query can stop well after `query_timeout`. | n/a |
+| Reader account limits | The read-only account allows at most 20 connections and 1 GB of temporary files per connection. An existing database volume needs the `ALTER ROLE` commands of `connectors.md`. | n/a |
 | CSV data is read once | A file changed after the source opens is seen only after reopening. | n/a |
 | CSV tables have no keys | The CSV source has no primary or foreign keys: the schema cannot show relations. | n/a |
 | Types with no JSON form | PostgreSQL `money`, `point`, `xml` arrive as text. | n/a |
