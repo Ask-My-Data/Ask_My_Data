@@ -1,0 +1,34 @@
+"""Text embeddings for retrieval. The model, its version and its dimension are only set here."""
+
+from collections.abc import Sequence
+from typing import Protocol
+
+EMBEDDING_MODEL = "intfloat/multilingual-e5-base"
+EMBEDDING_MODEL_REVISION = "d128750597153bb5987e10b1c3493a34e5a4502a"
+EMBEDDING_DIMENSIONS = 768
+
+
+class Embedder(Protocol):
+    def embed_passages(self, texts: Sequence[str]) -> list[list[float]]:
+        """One vector of `EMBEDDING_DIMENSIONS` numbers per text to index."""
+        ...
+
+
+class E5Embedder:
+    """`EMBEDDING_MODEL` on the CPU, through sentence-transformers (dependency group `embeddings`).
+
+    e5 expects `passage: ` before an indexed text and `query: ` before a question.
+    """
+
+    def __init__(self) -> None:
+        from sentence_transformers import SentenceTransformer
+
+        self._model = SentenceTransformer(
+            EMBEDDING_MODEL, revision=EMBEDDING_MODEL_REVISION, device="cpu"
+        )
+
+    def embed_passages(self, texts: Sequence[str]) -> list[list[float]]:
+        vectors = self._model.encode(
+            [f"passage: {text}" for text in texts], normalize_embeddings=True
+        )
+        return [[float(value) for value in vector] for vector in vectors]

@@ -41,7 +41,7 @@ connector = await PostgresConnector.open(limits=limits)
 ```
 
 The PostgreSQL read-only account also has its own limits, set by
-`docker/postgres/initdb/20-create-reader.sh` and checked by `check-reader-role.sh`: at most 20
+`docker/postgres/initdb/20-create-reader.sh` and checked by `check-roles.sh`: at most 20
 connections (`CONNECTION LIMIT`) and 1 GB of temporary files per connection (`temp_file_limit`,
 which only a superuser can change), so at most 20 GB on the server disk. An existing database gets
 them with:

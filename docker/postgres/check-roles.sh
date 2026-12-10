@@ -6,9 +6,9 @@ READ_ONLY='read-only transaction'
 
 status=0
 
-as_reader() {
-    docker compose exec -T --env DATABASE="${DATABASE:-}" postgres sh -c \
-        'PGPASSWORD="$POSTGRES_READER_PASSWORD" psql --host postgres --username "$POSTGRES_READER_USER" --dbname "${DATABASE:-$POSTGRES_DB}" -v ON_ERROR_STOP=1 -tA'
+as_account() {
+    docker compose exec -T --env DATABASE="${DATABASE:-}" --env ACCOUNT="${ACCOUNT:-READER}" postgres sh -c \
+        'PGPASSWORD=$(printenv "POSTGRES_${ACCOUNT}_PASSWORD") psql --host postgres --username "$(printenv "POSTGRES_${ACCOUNT}_USER")" --dbname "${DATABASE:-$POSTGRES_DB}" -v ON_ERROR_STOP=1 -tA'
 }
 
 pass() {
@@ -21,7 +21,7 @@ fail() {
 }
 
 allowed() {
-    if output=$(printf '%s\n' "$2" | as_reader 2>&1); then
+    if output=$(printf '%s\n' "$2" | as_account 2>&1); then
         pass "$1"
     else
         fail "$1" "$output"
@@ -29,7 +29,7 @@ allowed() {
 }
 
 refused() {
-    if output=$(printf '%s\n' "$3" | as_reader 2>&1); then
+    if output=$(printf '%s\n' "$3" | as_account 2>&1); then
         fail "$2" "allowed"
     elif printf '%s' "$output" | grep -qE "$1"; then
         pass "$2: refused"
@@ -70,6 +70,7 @@ refused "$DENIED" "import a server file" "$(read_write "SELECT lo_import('/etc/p
 refused "$DENIED" "create a large object" "$(read_write "SELECT lo_from_bytea(0, 'x'::bytea)")"
 refused "$DENIED" "become a file reader" "SET ROLE pg_read_server_files"
 refused "$DENIED" "become a command runner" "SET ROLE pg_execute_server_program"
+refused "$DENIED" "read the retrieval index" "SELECT 1 FROM rag.schema_items"
 refused "$DENIED" "lift the temporary file limit" "SET temp_file_limit = -1"
 allowed "temporary files are limited" \
     "SELECT 1 / (current_setting('temp_file_limit') <> '-1')::int"
@@ -80,6 +81,38 @@ for database in postgres template1; do
     DATABASE=$database refused "$DENIED" "connect to the $database database" "SELECT 1"
 done
 unset DATABASE
+
+export ACCOUNT=INDEXER
+allowed "indexer: create a table in rag" "$(read_write 'CREATE TABLE rag.extra (id integer)')"
+for csv in data/*/*.csv; do
+    dataset=$(basename "$(dirname "$csv")")
+    table=$(basename "$csv" .csv)
+    refused "$DENIED" "indexer: read $dataset.$table" "SELECT 1 FROM \"$dataset\".\"$table\" LIMIT 1"
+done
+refused "$DENIED" "indexer: create a table in public" "$(read_write 'CREATE TABLE public.extra (id integer)')"
+refused "$DENIED" "indexer: create a temporary table" "$(read_write 'CREATE TEMPORARY TABLE extra (id integer)')"
+refused "$DENIED" "indexer: create a schema" "$(read_write 'CREATE SCHEMA extra')"
+refused "$DENIED" "indexer: create an extension" "$(read_write 'CREATE EXTENSION dblink')"
+refused "$DENIED" "indexer: run a server command" "$(read_write "COPY (SELECT 1) TO PROGRAM 'id'")"
+refused "$DENIED" "indexer: read a server file" "SELECT pg_read_file('/etc/passwd')"
+refused "$DENIED" "indexer: create a large object" "$(read_write "SELECT lo_from_bytea(0, 'x'::bytea)")"
+for database in postgres template1; do
+    DATABASE=$database refused "$DENIED" "indexer: connect to the $database database" "SELECT 1"
+done
+unset ACCOUNT DATABASE
+
+if docker compose exec -T postgres sh -c '
+    for a in POSTGRES_PASSWORD POSTGRES_READER_PASSWORD POSTGRES_INDEXER_PASSWORD; do
+        for b in POSTGRES_PASSWORD POSTGRES_READER_PASSWORD POSTGRES_INDEXER_PASSWORD; do
+            [ "$a" = "$b" ] && continue
+            case "$(printenv "$a")" in *"$(printenv "$b")"*) exit 0 ;; esac
+        done
+    done
+    exit 1'; then
+    fail "passwords" "one account password contains another"
+else
+    pass "passwords: all different"
+fi
 
 superuser_password=$(docker compose exec -T postgres printenv POSTGRES_PASSWORD)
 if ! backend_env=$(docker compose run --rm --no-deps --entrypoint env backend) || [ -z "$backend_env" ]; then
