@@ -76,8 +76,7 @@ class PlanRun:
             output = await self._run_step(step, outputs)
         except BaseException:
             # A dependency failed, or another step failed while this one waited or ran.
-            if not self.tracker.is_finished(step):
-                self.tracker.set_status(step, "cancelled")
+            self.tracker.cancel_if_unfinished(step)
             raise
         self.outputs[step.id] = output
         self.tracker.set_status(step, "done")
@@ -162,7 +161,12 @@ class PlanRun:
             self.tracker.set_status(step, "pending")  # waits for the new result
             rerun = self.sql_inputs[checked_id].model_copy(update={"feedback": verdict.reasons})
             self.sql_inputs[checked_id] = rerun
-            analysis = await self._run_agent(checked, self.agents.sql_analyst, rerun)
+            try:
+                analysis = await self._run_agent(checked, self.agents.sql_analyst, rerun)
+            except BaseException:
+                # The checked step's own task has already returned: only this one can mark it.
+                self.tracker.cancel_if_unfinished(checked)
+                raise
             self.outputs[checked_id] = analysis
             self.tracker.set_status(checked, "done")
 

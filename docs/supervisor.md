@@ -69,9 +69,9 @@ Not covered yet: follow-up questions are planned without the earlier conversatio
 
 `Delegator.run(plan, question, data_source, context)` runs every step of a plan and returns their
 outputs by step ID, or raises `DelegationError`. The output of a `sql_analyst` step is its last
-one, the one its validator checked last; a validator output is `valid` or `uncertain`. `data_source` is the source the user asked
-about. `context` is the supervisor's own context (the user's session); delegation events are
-recorded in its session, with actor `supervisor`.
+one, the one its validator checked last; a validator output is `valid` or `uncertain`.
+`data_source` is the source the user asked about. `context` is the supervisor's own context (the
+user's session); delegation events are recorded in its session, with actor `supervisor`.
 
 ```python
 delegator = Delegator(AgentTeam(discovery, sql_analyst, validator), capabilities_for, EventLog())

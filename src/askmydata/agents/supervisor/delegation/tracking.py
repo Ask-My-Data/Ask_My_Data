@@ -49,6 +49,11 @@ class Tracker:
     def is_finished(self, step: SubTask) -> bool:
         return self.statuses[step.id] in FINISHED
 
+    def cancel_if_unfinished(self, step: SubTask) -> None:
+        """Mark a step stopped by another step's failure; a finished status is kept."""
+        if not self.is_finished(step):
+            self.set_status(step, "cancelled")
+
     def start_attempt(self, step: SubTask) -> int:
         """Count a new run of the step and mark it `running`."""
         self.attempts[step.id] += 1

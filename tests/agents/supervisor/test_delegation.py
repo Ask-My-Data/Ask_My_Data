@@ -93,6 +93,7 @@ class Team:
         # Verdicts of the next checks of a task, in order; later checks are valid.
         self.verdicts: dict[str, list[str]] = {}
         self.failing_reruns: set[str] = set()  # SQL tasks whose reruns (with feedback) fail
+        self.blocked_reruns: dict[str, asyncio.Event] = {}  # SQL tasks whose reruns wait
         self.blocked: dict[tuple[str, str], asyncio.Event] = {}
         self.started: dict[tuple[str, str], asyncio.Event] = {}
 
@@ -113,6 +114,8 @@ class Team:
     async def _analyse(self, request: SQLAnalystInput) -> SQLAnalystOutput:
         result = QueryResult(columns=("value",), rows=((42,),))
         query = ExecutedQuery(sql=f"SELECT 42 -- {request.task}", result=result)
+        if request.feedback and request.task in self.blocked_reruns:
+            await self.blocked_reruns[request.task].wait()
         if request.feedback and request.task in self.failing_reruns:
             raise AgentError("max_iterations")
         revised = " (revised)" if request.feedback else ""
@@ -639,6 +642,26 @@ def test_an_uncertain_verdict_is_returned_as_is(tmp_path: Path) -> None:
     assert check.verdict == "uncertain"
     assert len(scenario.team.inputs("sql_analyst")) == 1
     assert scenario.decisions() == []
+
+
+def test_a_rerun_stopped_by_another_failure_ends_cancelled(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path, DelegationLimits(max_runs_per_input=1))
+    web = "Average web order value."
+    scenario.team.verdicts[web] = ["invalid"]
+    scenario.team.blocked_reruns[web] = asyncio.Event()  # never set
+    scenario.team.failing["validator", "Average mobile order value."] = AgentError("max_iterations")
+
+    with pytest.raises(StepFailedError, match="step 't5' failed"):
+        scenario.run(COMPARISON)
+
+    # t2's own task had returned before its rerun: the rerun must still end cancelled.
+    assert scenario.final_statuses() == {
+        "t1": "done",
+        "t2": "cancelled",
+        "t3": "done",
+        "t4": "cancelled",
+        "t5": "failed",
+    }
 
 
 def test_a_failing_rerun_fails_the_run_and_cancels_its_validator(tmp_path: Path) -> None:
