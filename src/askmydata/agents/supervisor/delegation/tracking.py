@@ -11,7 +11,7 @@ from pydantic import JsonValue
 from askmydata.agents.contracts import Contract, SQLAnalystOutput, ValidatorInput
 from askmydata.agents.supervisor.delegation.arbitration import Decision
 from askmydata.agents.supervisor.delegation.errors import StepFailedError
-from askmydata.agents.supervisor.plan import SubTask
+from askmydata.agents.supervisor.planning.plan import SubTask
 from askmydata.harness.models import (
     ArbitrationCause,
     ArbitrationPayload,

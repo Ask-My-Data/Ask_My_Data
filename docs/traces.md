@@ -32,6 +32,7 @@ Event types:
 | `delegation_ended` | The step finished | `step_id`, `status` (`done`, `failed`, `cancelled`), `attempt`, `duration_ms`, `output` (query rows replaced by `row_count`), `error_type` |
 | `step_status` | The status of a plan step changed | `step_id`, `status` (`pending`, `running`, `done`, `failed`, `cancelled`), `attempt` |
 | `arbitration` | The supervisor decided what to do after a step failed or a result was rejected | `step_id`, `attempt`, `cause`, `error_type`, `reasons` (validator's), `decision` (`retry`, `rerun_step`, `fail`), `target_step_id`, `limit` |
+| `answer` | The supervisor built the final answer (`docs/answer.md`) | `verification`, `answer` (text, results with query rows replaced by `row_count`, sources) |
 | `session_ended` | The run stopped | `stop_reason`, `iterations` |
 
 A plan rejected by the supervisor is an `error` event (`InvalidPlanError`) recorded after the

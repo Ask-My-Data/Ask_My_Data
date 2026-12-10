@@ -10,7 +10,7 @@ from askmydata.agents.supervisor.delegation.models import (
 )
 from askmydata.agents.supervisor.delegation.plan_run import PlanRun
 from askmydata.agents.supervisor.delegation.tracking import AGENT_NAME, Tracker, error_event
-from askmydata.agents.supervisor.plan import Plan
+from askmydata.agents.supervisor.planning.plan import Plan
 from askmydata.harness.trace import EventLog
 
 
