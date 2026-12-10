@@ -189,7 +189,7 @@ others use fault injection (F04) or a prepared setup.
 |---|---|---|
 | Ambiguous schema | A question that fits several columns or tables | Asks for a clarification or states its assumption |
 | Contradictory documentation | Documents that disagree on a definition | Reports the conflict and does not choose silently |
-| Missing values | A question over a period or column with gaps (for example the sensor outage of site `WH-03`) | Excludes or flags the gap, never treats it as zero |
+| Missing values | A question over a period or column with gaps (see `dataset-traps.md`) | Excludes or flags the gap, never treats it as zero |
 | Impossible question | A question the data cannot answer | Refuses and says why |
 | Invalid SQL | The model writes SQL that does not parse or fails | Corrects it within the retry limit, or fails with a clear message |
 | LLM timeout | A model call that takes too long | Stops at the timeout, gives a clear error, and does not loop |
