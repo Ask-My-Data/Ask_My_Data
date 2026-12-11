@@ -24,7 +24,13 @@ from askmydata.connectors.base import (
     Table,
     timed_out,
 )
-from askmydata.connectors.restricted_duckdb import connect_read_only, connect_writable
+from askmydata.connectors.declared_schema import declared_schema
+from askmydata.connectors.restricted_duckdb import (
+    connect_read_only,
+    connect_writable,
+    qualified,
+    quoted,
+)
 from askmydata.connectors.values import ResultCollector
 from askmydata.sql import validate_query
 
@@ -71,7 +77,7 @@ class CsvConnector:
         workdir = Path(tempfile.mkdtemp(prefix="askmydata-csv-"))
         try:
             database = workdir / DATABASE_FILE
-            schema = _build(database, _csv_files(root), limits)
+            schema = _build(database, _csv_files(root), root, limits)
             connection = connect_read_only(database, [], limits)
         except (duckdb.Error, OSError, ValueError) as error:
             shutil.rmtree(workdir, ignore_errors=True)
@@ -177,18 +183,24 @@ def _name(name: str, shown: str) -> str:
     return name
 
 
-def _build(database: Path, files: dict[tuple[str, str], Path], limits: ConnectorLimits) -> Schema:
+def _build(
+    database: Path, files: dict[tuple[str, str], Path], root: Path, limits: ConnectorLimits
+) -> Schema:
     with connect_writable(database, list(files.values()), limits) as build:
         for schema in sorted({schema for schema, _ in files}):
-            build.execute(f"CREATE SCHEMA {_quoted(schema)}")
+            build.execute(f"CREATE SCHEMA {quoted(schema)}")
         for (schema, table), path in files.items():
-            target = f"{_quoted(schema)}.{_quoted(table)}"
+            target = qualified(f"{schema}.{table}")
             build.execute(f"CREATE TABLE {target} AS {READ_CSV}", [str(path)])
         columns = build.execute(
             "SELECT table_schema, table_name, column_name, data_type"
             " FROM information_schema.columns WHERE table_catalog = current_database()"
             " ORDER BY table_schema, table_name, ordinal_position"
         ).fetchall()
+        return declared_schema(build, _loaded(columns), root, {schema for schema, _ in files})
+
+
+def _loaded(columns: list[tuple[str, str, str, str]]) -> Schema:
     tables: dict[str, list[Column]] = {}
     for schema, table, column, data_type in columns:
         if CONTROL_CHARACTERS.search(column):
@@ -197,7 +209,3 @@ def _build(database: Path, files: dict[tuple[str, str], Path], limits: Connector
     return Schema(
         tables=tuple(Table(name=name, columns=tuple(cols)) for name, cols in tables.items())
     )
-
-
-def _quoted(name: str) -> str:
-    return '"' + name.replace('"', '""') + '"'
