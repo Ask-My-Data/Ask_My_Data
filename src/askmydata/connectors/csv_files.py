@@ -56,9 +56,7 @@ class CsvConnector:
         self._schema = schema
         self._tables = frozenset(table.name for table in schema.tables)
         self._limits = limits
-        self._capabilities = Capabilities(
-            dialect=DIALECT, supports_joins=True, max_rows=limits.max_rows
-        )
+        self._capabilities = Capabilities.of(DIALECT, limits)
         self._running: dict[asyncio.Future[QueryResult], duckdb.DuckDBPyConnection] = {}
         self._remove_copy = weakref.finalize(self, shutil.rmtree, workdir, ignore_errors=True)
 

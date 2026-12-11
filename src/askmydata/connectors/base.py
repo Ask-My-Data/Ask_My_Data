@@ -67,6 +67,19 @@ class Capabilities(Record):
     dialect: NonEmptyStr
     supports_joins: bool
     max_rows: PositiveInt
+    max_result_chars: PositiveInt = DEFAULT_LIMITS.max_result_chars
+    query_timeout: PositiveFloat = DEFAULT_LIMITS.query_timeout
+
+    @classmethod
+    def of(cls, dialect: str, limits: ConnectorLimits) -> Self:
+        """The capabilities of a source that supports joins and applies `limits`."""
+        return cls(
+            dialect=dialect,
+            supports_joins=True,
+            max_rows=limits.max_rows,
+            max_result_chars=limits.max_result_chars,
+            query_timeout=limits.query_timeout,
+        )
 
 
 class QueryResult(Record):

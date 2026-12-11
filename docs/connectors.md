@@ -40,6 +40,10 @@ limits = ConnectorLimits(query_timeout=10, max_rows=200)
 connector = await PostgresConnector.open(limits=limits)
 ```
 
+`connector.capabilities` gives the model what it must know to write a query the source accepts:
+`dialect`, `supports_joins`, and the limits `max_rows`, `max_result_chars` and `query_timeout`
+(`Capabilities.of(dialect, limits)`).
+
 The PostgreSQL read-only account also has its own limits, set by
 `docker/postgres/initdb/20-create-reader.sh` and checked by `check-reader-role.sh`: at most 20
 connections (`CONNECTION LIMIT`) and 1 GB of temporary files per connection (`temp_file_limit`,

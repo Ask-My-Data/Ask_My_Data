@@ -94,6 +94,7 @@ Finds the tables, columns, relations and business definitions relevant to a ques
 
 Writes and runs queries for one task, then explains the result of its final query. The
 supervisor can split a question into several tasks and run them at the same time.
+How it runs, its tool and its checks: `docs/sql-analyst.md`.
 
 `feedback` is optional (empty by default). When the validator rejects a result, the supervisor
 runs the task again with the validator's reasons in `feedback` (`docs/supervisor.md`,
@@ -127,7 +128,13 @@ Arbitration). The agent must take them into account in its new query.
       }
     ]
   },
-  "capabilities": {"dialect": "duckdb", "supports_joins": true, "max_rows": 1000}
+  "capabilities": {
+    "dialect": "duckdb",
+    "supports_joins": true,
+    "max_rows": 1000,
+    "max_result_chars": 64000,
+    "query_timeout": 30.0
+  }
 }
 ```
 
