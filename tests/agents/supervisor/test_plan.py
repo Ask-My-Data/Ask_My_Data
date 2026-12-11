@@ -87,6 +87,15 @@ def test_valid_plans(steps: list[dict[str, Any]]) -> None:
             ],
             "validator step 't4' must depend on exactly one sql_analyst step",
         ),
+        (
+            [
+                step("t1", "discovery"),
+                step("t2", "sql_analyst", "t1"),
+                step("t3", "validator", "t2"),
+                step("t4", "validator", "t2"),  # one validator per result
+            ],
+            "sql_analyst step 't2' is checked by several validator steps",
+        ),
         ([], "at least 1 item"),
         ([step("T 1", "discovery")], "String should match pattern"),
     ],

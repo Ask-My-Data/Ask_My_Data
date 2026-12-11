@@ -64,8 +64,8 @@ def test_unknown_field_is_rejected(contract: type[Contract]) -> None:
     [
         (contract, field)
         for contract in CONTRACTS
-        for field in contract.model_fields
-        if field != "contract_version"
+        for field, info in contract.model_fields.items()
+        if info.is_required()
     ],
 )
 def test_missing_field_is_rejected(contract: type[Contract], field: str) -> None:
@@ -100,6 +100,11 @@ def test_invalid_value_is_rejected(
 ) -> None:
     with pytest.raises(ValidationError, match=error):
         contract.model_validate({**example(contract), **change})
+
+
+def test_sql_analyst_feedback_is_optional() -> None:
+    # Only reruns of a rejected task carry the validator's reasons (#14).
+    assert SQLAnalystInput.model_validate(example(SQLAnalystInput)).feedback == ()
 
 
 def test_business_definition_requires_its_source() -> None:

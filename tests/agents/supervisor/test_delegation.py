@@ -24,16 +24,19 @@ from askmydata.agents.supervisor import (
     DelegationLimits,
     Delegator,
     Plan,
+    ResultRejectedError,
     StepFailedError,
     StepOutput,
 )
 from askmydata.agents.supervisor.delegation import merge_contexts
 from askmydata.connectors import Capabilities, Column, QueryResult, Table
 from askmydata.harness.models import (
+    ArbitrationPayload,
     DelegationEndedPayload,
     DelegationStartedPayload,
     ErrorPayload,
     Event,
+    StepStatusPayload,
 )
 from askmydata.harness.trace import EventLog
 
@@ -85,6 +88,12 @@ class Team:
         self.sources: dict[str, str] = {}  # discovery task -> data source found
         # Keyed by (agent, task): the error to raise, an event to wait for, an event to set.
         self.failing: dict[tuple[str, str], BaseException] = {}
+        # Errors raised by the next runs only, in order; later runs succeed.
+        self.flaky: dict[tuple[str, str], list[BaseException]] = {}
+        # Verdicts of the next checks of a task, in order; later checks are valid.
+        self.verdicts: dict[str, list[str]] = {}
+        self.failing_reruns: set[str] = set()  # SQL tasks whose reruns (with feedback) fail
+        self.blocked_reruns: dict[str, asyncio.Event] = {}  # SQL tasks whose reruns wait
         self.blocked: dict[tuple[str, str], asyncio.Event] = {}
         self.started: dict[tuple[str, str], asyncio.Event] = {}
 
@@ -105,10 +114,17 @@ class Team:
     async def _analyse(self, request: SQLAnalystInput) -> SQLAnalystOutput:
         result = QueryResult(columns=("value",), rows=((42,),))
         query = ExecutedQuery(sql=f"SELECT 42 -- {request.task}", result=result)
-        return SQLAnalystOutput(query=query, analysis=f"Result of {request.task}")
+        if request.feedback and request.task in self.blocked_reruns:
+            await self.blocked_reruns[request.task].wait()
+        if request.feedback and request.task in self.failing_reruns:
+            raise AgentError("max_iterations")
+        revised = " (revised)" if request.feedback else ""
+        return SQLAnalystOutput(query=query, analysis=f"Result of {request.task}{revised}")
 
     async def _validate(self, request: ValidatorInput) -> ValidatorOutput:
-        return ValidatorOutput(verdict="valid", reasons=(f"{request.task} is correct.",))
+        planned = self.verdicts.get(request.task)
+        verdict: Any = planned.pop(0) if planned else "valid"
+        return ValidatorOutput(verdict=verdict, reasons=(f"{request.task} is {verdict}.",))
 
 
 class FakeAgent:
@@ -135,6 +151,8 @@ class FakeAgent:
             await asyncio.sleep(0)  # lets other steps start
             if key in team.failing:
                 raise team.failing[key]
+            if team.flaky.get(key):
+                raise team.flaky[key].pop(0)
             return await self.answer(request)
         finally:
             team.running -= 1
@@ -165,6 +183,21 @@ class Scenario:
     def payloads[T](self, kind: type[T]) -> list[T]:
         return [e.payload for e in self.events() if isinstance(e.payload, kind)]
 
+    def history(self, step_id: str) -> list[tuple[str, int]]:
+        """The statuses of a step, in order, with the attempt each was recorded at."""
+        return [
+            (p.status, p.attempt) for p in self.payloads(StepStatusPayload) if p.step_id == step_id
+        ]
+
+    def final_statuses(self) -> dict[str, str]:
+        return {p.step_id: p.status for p in self.payloads(StepStatusPayload)}
+
+    def decisions(self) -> list[tuple[str, str, str, str | None, str | None]]:
+        return [
+            (a.step_id, a.cause, a.decision, a.target_step_id, a.limit)
+            for a in self.payloads(ArbitrationPayload)
+        ]
+
 
 # --- Running a plan ---
 
@@ -179,7 +212,7 @@ def test_every_step_is_run_by_its_agent(tmp_path: Path) -> None:
     assert isinstance(outputs["t1"], DiscoveryOutput)
     assert isinstance(outputs["t2"], SQLAnalystOutput)
     assert outputs["t3"] == ValidatorOutput(
-        verdict="valid", reasons=("Count delivered orders in 2025. is correct.",)
+        verdict="valid", reasons=("Count delivered orders in 2025. is valid.",)
     )
 
 
@@ -249,14 +282,14 @@ def test_every_delegation_is_in_the_trace_with_agent_input_and_reason(tmp_path: 
 
     outputs = scenario.run(SIMPLE)
 
-    events = scenario.events()
+    events = [e for e in scenario.events() if e.type.startswith("delegation_")]
     assert [event.type for event in events] == ["delegation_started", "delegation_ended"] * 3
     assert {event.actor for event in events} == {"supervisor"}
     started = scenario.payloads(DelegationStartedPayload)
-    assert [(s.step_id, s.agent, s.reason, s.depth) for s in started] == [
-        ("t1", "discovery", "Reason for t1.", 1),
-        ("t2", "sql_analyst", "Reason for t2.", 1),
-        ("t3", "validator", "Reason for t3.", 1),
+    assert [(s.step_id, s.agent, s.reason, s.depth, s.attempt) for s in started] == [
+        ("t1", "discovery", "Reason for t1.", 1, 1),
+        ("t2", "sql_analyst", "Reason for t2.", 1, 1),
+        ("t3", "validator", "Reason for t3.", 1, 1),
     ]
     inputs = [request.model_dump(mode="json") for _, request, _ in scenario.team.calls]
     # The validator's input holds query rows, which are summarized (next test).
@@ -337,7 +370,7 @@ def test_a_running_step_is_cancelled_when_another_fails(tmp_path: Path) -> None:
     assert ended == {"t1": "done", "t2": "failed", "t3": "cancelled"}
 
 
-def test_an_unexpected_error_is_recorded_and_raised(tmp_path: Path) -> None:
+def test_an_unexpected_error_is_recorded_and_raised_without_retry(tmp_path: Path) -> None:
     scenario = Scenario(tmp_path)
     scenario.team.failing["discovery", "Find the orders table."] = RuntimeError("bug")
 
@@ -346,6 +379,9 @@ def test_an_unexpected_error_is_recorded_and_raised(tmp_path: Path) -> None:
 
     [ended] = scenario.payloads(DelegationEndedPayload)
     assert (ended.status, ended.error_type) == ("failed", "RuntimeError")
+    # A bug is not retried: retrying would hide it.
+    assert scenario.decisions() == [("t1", "unexpected_error", "fail", None, None)]
+    assert scenario.final_statuses() == {"t1": "failed", "t2": "cancelled", "t3": "cancelled"}
 
 
 def test_discovery_steps_on_different_sources_cannot_feed_one_query(tmp_path: Path) -> None:
@@ -368,6 +404,8 @@ def test_discovery_steps_on_different_sources_cannot_feed_one_query(tmp_path: Pa
     assert scenario.team.inputs("sql_analyst") == []
     [error] = scenario.payloads(ErrorPayload)
     assert error.error_type == "StepFailedError"
+    # The same inputs would fail the same way: no retry.
+    assert scenario.decisions() == [("t3", "input_error", "fail", None, None)]
 
 
 def test_sql_never_runs_on_another_source_than_the_one_asked_about(tmp_path: Path) -> None:
@@ -390,6 +428,267 @@ def test_an_unknown_data_source_fails_the_step(tmp_path: Path) -> None:
 
     with pytest.raises(StepFailedError, match="unknown data source 'sales'"):
         scenario.run(SIMPLE, data_source="sales")
+
+
+# --- Status tracking ---
+
+
+def test_every_step_goes_from_pending_to_running_to_done(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path)
+
+    scenario.run(SIMPLE)
+
+    for step_id in ("t1", "t2", "t3"):
+        assert scenario.history(step_id) == [("pending", 0), ("running", 1), ("done", 1)]
+    # Every step is pending before the first one runs.
+    statuses = scenario.payloads(StepStatusPayload)
+    assert [p.status for p in statuses[:3]] == ["pending"] * 3
+    assert scenario.decisions() == []
+
+
+def test_a_running_step_is_marked_running_until_its_agent_returns(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path)
+    release = asyncio.Event()
+    started = asyncio.Event()
+    scenario.team.blocked["sql_analyst", "Count delivered orders in 2025."] = release
+    scenario.team.started["sql_analyst", "Count delivered orders in 2025."] = started
+
+    async def run() -> dict[str, str]:
+        task = asyncio.create_task(
+            scenario.delegator.run(SIMPLE, QUESTION, "ecommerce", scenario.context)
+        )
+        await started.wait()
+        snapshot = scenario.final_statuses()
+        release.set()
+        await task
+        return snapshot
+
+    assert asyncio.run(run()) == {"t1": "done", "t2": "running", "t3": "pending"}
+
+
+def test_steps_stopped_by_a_failure_end_cancelled(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path, DelegationLimits(max_runs_per_input=1))
+    scenario.team.failing["sql_analyst", "Average web order value."] = AgentError("max_iterations")
+    scenario.team.blocked["sql_analyst", "Average mobile order value."] = asyncio.Event()  # never
+
+    with pytest.raises(StepFailedError):
+        scenario.run(COMPARISON)
+
+    # No step is left pending or running: the run ends in a known state.
+    assert scenario.final_statuses() == {
+        "t1": "done",
+        "t2": "failed",
+        "t3": "cancelled",  # was running
+        "t4": "cancelled",  # never started
+        "t5": "cancelled",
+    }
+
+
+# --- Arbitration: agent failures ---
+
+
+def test_a_failing_agent_is_retried_once(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path)
+    key = ("sql_analyst", "Count delivered orders in 2025.")
+    scenario.team.flaky[key] = [AgentError("model call failed")]
+
+    outputs = scenario.run(SIMPLE)
+
+    assert isinstance(outputs["t3"], ValidatorOutput)
+    assert len(scenario.team.inputs("sql_analyst")) == 2
+    assert scenario.decisions() == [("t2", "agent_error", "retry", "t2", None)]
+    [decision] = scenario.payloads(ArbitrationPayload)
+    assert (decision.attempt, decision.error_type) == (1, "AgentError")
+    assert scenario.history("t2") == [
+        ("pending", 0),
+        ("running", 1),
+        ("running", 2),
+        ("done", 2),
+    ]
+    ended = [(e.attempt, e.status) for e in scenario.payloads(DelegationEndedPayload)]
+    assert (1, "failed") in ended and (2, "done") in ended
+
+
+def test_a_step_that_keeps_failing_fails_the_run_explicitly(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path)
+    scenario.team.failing["sql_analyst", "Average web order value."] = AgentError("max_iterations")
+
+    with pytest.raises(StepFailedError, match="step 't2' failed: max_iterations") as error:
+        scenario.run(COMPARISON)
+
+    assert error.value.step_id == "t2"
+    web = [r for r in scenario.team.inputs("sql_analyst") if r.task == "Average web order value."]
+    assert len(web) == 2  # max_runs_per_input
+    assert scenario.decisions() == [
+        ("t2", "agent_error", "retry", "t2", None),
+        ("t2", "agent_error", "fail", None, "max_runs_per_input"),
+    ]
+    [failure] = scenario.payloads(ErrorPayload)
+    assert failure.error_type == "StepFailedError"
+    assert scenario.final_statuses()["t2"] == "failed"
+    assert "t4" not in {e.step_id for e in scenario.payloads(DelegationEndedPayload)}
+
+
+def test_the_retry_budget_of_the_run_is_shared_by_every_step(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path, DelegationLimits(max_runs_per_input=3, max_retries=1))
+    scenario.team.flaky["sql_analyst", "Average web order value."] = [AgentError("a")]
+    scenario.team.blocked["sql_analyst", "Average mobile order value."] = asyncio.Event()
+    scenario.team.failing["discovery", "Find the orders table."] = AgentError("b")
+
+    with pytest.raises(StepFailedError, match="step 't1' failed"):
+        scenario.run(COMPARISON)
+
+    # t1 used the only retry, so its second failure ends the run before max_runs_per_input.
+    assert scenario.decisions() == [
+        ("t1", "agent_error", "retry", "t1", None),
+        ("t1", "agent_error", "fail", None, "max_retries"),
+    ]
+    assert len(scenario.team.inputs("discovery")) == 2
+
+
+def test_no_retry_when_the_budget_is_zero(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path, DelegationLimits(max_retries=0))
+    scenario.team.flaky["discovery", "Find the orders table."] = [AgentError("once")]
+
+    with pytest.raises(StepFailedError):
+        scenario.run(SIMPLE)
+
+    assert len(scenario.team.inputs("discovery")) == 1
+    assert scenario.decisions() == [("t1", "agent_error", "fail", None, "max_retries")]
+
+
+# --- Arbitration: rejected results ---
+
+
+def test_a_rejected_result_is_rerun_with_the_validator_reasons(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path)
+    task = "Count delivered orders in 2025."
+    scenario.team.verdicts[task] = ["invalid"]
+
+    outputs = scenario.run(SIMPLE)
+
+    first, second = scenario.team.inputs("sql_analyst")
+    assert first.feedback == ()
+    assert second == first.model_copy(update={"feedback": (f"{task} is invalid.",)})
+    # The outputs hold the revised result and the verdict on it.
+    result = outputs["t2"]
+    assert isinstance(result, SQLAnalystOutput)
+    assert result.analysis == f"Result of {task} (revised)"
+    last_check = scenario.team.inputs("validator")[-1]
+    assert last_check.analysis == result.analysis
+    assert outputs["t3"] == ValidatorOutput(verdict="valid", reasons=(f"{task} is valid.",))
+
+    assert scenario.decisions() == [("t3", "rejected_by_validator", "rerun_step", "t2", None)]
+    [decision] = scenario.payloads(ArbitrationPayload)
+    assert decision.reasons == (f"{task} is invalid.",)
+    assert scenario.history("t2") == [("pending", 0), ("running", 1), ("done", 1)] + [
+        ("running", 2),
+        ("done", 2),
+    ]
+    assert scenario.history("t3") == [
+        ("pending", 0),
+        ("running", 1),
+        ("pending", 1),  # waits for the revised result
+        ("running", 2),
+        ("done", 2),
+    ]
+
+
+def test_a_result_still_rejected_after_the_last_round_fails_the_run(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path)
+    task = "Count delivered orders in 2025."
+    scenario.team.verdicts[task] = ["invalid", "invalid"]
+
+    with pytest.raises(ResultRejectedError) as error:
+        scenario.run(SIMPLE)
+
+    assert (error.value.step_id, error.value.checked_step_id) == ("t3", "t2")
+    assert error.value.reasons == (f"{task} is invalid.",)
+    # The reasons are written by a model: they are in the trace, not in the error message.
+    assert task not in str(error.value)
+    assert len(scenario.team.inputs("sql_analyst")) == 2
+    assert len(scenario.team.inputs("validator")) == 2
+    assert scenario.decisions() == [
+        ("t3", "rejected_by_validator", "rerun_step", "t2", None),
+        ("t3", "rejected_by_validator", "fail", "t2", "max_validation_rounds"),
+    ]
+    [failure] = scenario.payloads(ErrorPayload)
+    assert failure.error_type == "ResultRejectedError"
+    assert scenario.final_statuses() == {"t1": "done", "t2": "done", "t3": "failed"}
+
+
+def test_a_rejection_without_retry_budget_fails_at_once(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path, DelegationLimits(max_retries=0))
+    scenario.team.verdicts["Count delivered orders in 2025."] = ["invalid"]
+
+    with pytest.raises(ResultRejectedError, match="after 1 round"):
+        scenario.run(SIMPLE)
+
+    assert len(scenario.team.inputs("sql_analyst")) == 1
+    assert scenario.decisions() == [
+        ("t3", "rejected_by_validator", "fail", "t2", "max_retries"),
+    ]
+
+
+def test_an_uncertain_verdict_is_returned_as_is(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path)
+    scenario.team.verdicts["Count delivered orders in 2025."] = ["uncertain"]
+
+    outputs = scenario.run(SIMPLE)
+
+    # Not rerun: the answer is flagged as unverified when it is built (#15).
+    check = outputs["t3"]
+    assert isinstance(check, ValidatorOutput)
+    assert check.verdict == "uncertain"
+    assert len(scenario.team.inputs("sql_analyst")) == 1
+    assert scenario.decisions() == []
+
+
+def test_a_rerun_stopped_by_another_failure_ends_cancelled(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path, DelegationLimits(max_runs_per_input=1))
+    web = "Average web order value."
+    scenario.team.verdicts[web] = ["invalid"]
+    scenario.team.blocked_reruns[web] = asyncio.Event()  # never set
+    scenario.team.failing["validator", "Average mobile order value."] = AgentError("max_iterations")
+
+    with pytest.raises(StepFailedError, match="step 't5' failed"):
+        scenario.run(COMPARISON)
+
+    # t2's own task had returned before its rerun: the rerun must still end cancelled.
+    assert scenario.final_statuses() == {
+        "t1": "done",
+        "t2": "cancelled",
+        "t3": "done",
+        "t4": "cancelled",
+        "t5": "failed",
+    }
+
+
+def test_a_failing_rerun_fails_the_run_and_cancels_its_validator(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path, DelegationLimits(max_runs_per_input=1))
+    task = "Count delivered orders in 2025."
+    scenario.team.verdicts[task] = ["invalid"]
+    scenario.team.failing_reruns.add(task)
+
+    with pytest.raises(StepFailedError, match="step 't2' failed: max_iterations"):
+        scenario.run(SIMPLE)
+
+    assert scenario.final_statuses() == {"t1": "done", "t2": "failed", "t3": "cancelled"}
+
+
+def test_a_run_always_terminates_within_its_limits(tmp_path: Path) -> None:
+    limits = DelegationLimits(max_runs_per_input=3, max_validation_rounds=3, max_retries=10)
+    scenario = Scenario(tmp_path, limits)
+    scenario.team.verdicts["Average web order value."] = ["invalid"] * 100
+    scenario.team.verdicts["Average mobile order value."] = ["invalid"] * 100
+
+    with pytest.raises(ResultRejectedError):
+        scenario.run(COMPARISON)
+
+    reruns = [d for d in scenario.decisions() if d[2] in {"retry", "rerun_step"}]
+    assert len(reruns) <= limits.max_retries
+    assert len(scenario.team.inputs("validator")) <= 2 * limits.max_validation_rounds
+    assert not {"pending", "running"} & set(scenario.final_statuses().values())
 
 
 # --- Depth limit ---
@@ -418,7 +717,16 @@ def test_depth_limit_is_configurable(tmp_path: Path) -> None:
     assert {context.depth for _, _, context in scenario.team.calls} == {3}
 
 
-@pytest.mark.parametrize("limits", [{"max_depth": 0}, {"max_parallel": 0}])
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {"max_depth": 0},
+        {"max_parallel": 0},
+        {"max_runs_per_input": 0},
+        {"max_validation_rounds": 0},
+        {"max_retries": -1},
+    ],
+)
 def test_invalid_limits_are_refused(limits: dict[str, int]) -> None:
     with pytest.raises(ValueError, match="greater_than_equal"):
         DelegationLimits.model_validate(limits)
