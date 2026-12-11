@@ -4,13 +4,18 @@ import re
 import zlib
 from collections.abc import Callable, Iterator, Sequence
 
-import psycopg
 import pytest
 
 from askmydata.connectors import PostgresConnector
-from askmydata.rag import EMBEDDING_DIMENSIONS, Embedder, index_conninfo, index_schema
+from askmydata.rag import (
+    EMBEDDING_DIMENSIONS,
+    Embedder,
+    index_conninfo,
+    index_schema,
+    remove_source,
+)
 
-TEST_SOURCE = "test-postgres"
+TEST_SOURCE = "__test__"
 
 
 class WordsEmbedder:
@@ -40,6 +45,12 @@ def embedder() -> WordsEmbedder:
 
 
 @pytest.fixture
+def queries(embedder: WordsEmbedder) -> list[str]:
+    """The questions the test embedder was asked to embed."""
+    return embedder.queries
+
+
+@pytest.fixture
 def source() -> str:
     return TEST_SOURCE
 
@@ -59,5 +70,4 @@ def index_postgres(embedder: Embedder) -> Iterator[Callable[[], int]]:
         return asyncio.run(scenario())
 
     yield index
-    with psycopg.connect(index_conninfo()) as connection:
-        connection.execute("DELETE FROM rag.schema_items WHERE source = %s", [TEST_SOURCE])
+    asyncio.run(remove_source(TEST_SOURCE, index_conninfo()))

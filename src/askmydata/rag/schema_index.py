@@ -62,3 +62,9 @@ async def index_schema(connector: Connector, source: str, embedder: Embedder, co
         await cursor.execute("DELETE FROM rag.schema_items WHERE source = %s", [source])
         await cursor.executemany(INSERT, rows)
     return len(items)
+
+
+async def remove_source(source: str, conninfo: str) -> None:
+    """Delete every passage of `source` from the index."""
+    async with await psycopg.AsyncConnection.connect(conninfo) as connection:
+        await connection.execute("DELETE FROM rag.schema_items WHERE source = %s", [source])

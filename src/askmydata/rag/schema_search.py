@@ -4,10 +4,11 @@ Rules and reasons: `docs/rag.md`.
 """
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Iterable
 from typing import Literal
 
 import psycopg
+from psycopg.rows import dict_row
 from pydantic import PositiveInt
 
 from askmydata.harness.models import Record
@@ -18,25 +19,35 @@ from askmydata.rag.schema_items import SchemaItem
 RRF_K = 60
 CANDIDATES = 50
 DEFAULT_LIMIT = 5
+MAX_QUESTION_LENGTH = 1000
+MAX_QUESTION_WORDS = 64
 
-VECTOR_RANKING = """
-SELECT id FROM rag.schema_items WHERE source = %s
-ORDER BY embedding <=> %s::vector, id LIMIT %s"""
-
-QUESTION_LEXEMES = f"unnest(tsvector_to_array({SEARCH_TEXT.format('%s')}))"
-
-KEYWORD_RANKING = f"""
-SELECT i.id
-FROM rag.schema_items AS i,
-     to_tsquery('simple', array_to_string(
-         ARRAY(SELECT quote_literal(lexeme) FROM {QUESTION_LEXEMES} AS lexeme), ' | '
-     )) AS query
-WHERE i.source = %s AND i.search @@ query
-ORDER BY ts_rank_cd(i.search, query, 1) DESC, i.id LIMIT %s"""  # noqa: S608
-
-ITEMS = """
-SELECT id, source, kind, table_name, column_name, declared_in, content
-FROM rag.schema_items WHERE id = ANY(%s)"""
+SEARCH = f"""
+WITH question AS (
+    SELECT to_tsquery('simple', string_agg(quote_literal(lexeme), ' | ')) AS query
+    FROM (
+        SELECT lexeme FROM unnest(tsvector_to_array({SEARCH_TEXT.format("%(question)s")})) AS lexeme
+        LIMIT %(words)s
+    ) AS words
+),
+vector_ranking AS (
+    SELECT id, row_number() OVER (ORDER BY embedding <=> %(vector)s::vector, id) AS rank
+    FROM rag.schema_items
+    WHERE source = %(source)s AND %(vector)s::vector IS NOT NULL
+    ORDER BY rank LIMIT %(candidates)s
+),
+keyword_ranking AS (
+    SELECT i.id, row_number() OVER (ORDER BY ts_rank_cd(i.search, q.query, 1) DESC, i.id) AS rank
+    FROM rag.schema_items AS i, question AS q
+    WHERE i.source = %(source)s AND %(keywords)s AND i.search @@ q.query
+    ORDER BY rank LIMIT %(candidates)s
+)
+SELECT i.source, i.kind, i.table_name AS "table", i.column_name AS "column", i.declared_in,
+       i.content AS text, v.rank AS vector_rank, k.rank AS keyword_rank
+FROM vector_ranking AS v
+FULL JOIN keyword_ranking AS k USING (id)
+JOIN rag.schema_items AS i USING (id)
+ORDER BY id"""  # noqa: S608
 
 Mode = Literal["hybrid", "vector", "keyword"]
 
@@ -50,13 +61,9 @@ class SearchResult(Record):
     keyword_rank: PositiveInt | None = None
 
 
-def fused_scores(rankings: Sequence[Sequence[int]]) -> dict[int, float]:
-    """Reciprocal rank fusion: each ranking adds `1 / (RRF_K + rank)` to the ids it holds."""
-    scores: dict[int, float] = {}
-    for ranking in rankings:
-        for rank, item_id in enumerate(ranking, start=1):
-            scores[item_id] = scores.get(item_id, 0.0) + 1 / (RRF_K + rank)
-    return scores
+def fused_score(ranks: Iterable[int | None]) -> float:
+    """Reciprocal rank fusion: each search that found the passage adds `1 / (RRF_K + rank)`."""
+    return sum(1 / (RRF_K + rank) for rank in ranks if rank is not None)
 
 
 async def search_schema(
@@ -69,50 +76,35 @@ async def search_schema(
 ) -> list[SearchResult]:
     """The `limit` passages of `source` closest to `question`, best first.
 
-    `mode` keeps only one of the two searches, to measure what each brings.
+    `mode` keeps only one of the two searches, to measure what each brings. Raises
+    `ValueError` when the question is longer than `MAX_QUESTION_LENGTH`.
     """
-    async with await psycopg.AsyncConnection.connect(conninfo) as connection:
-        vector_ids: list[int] = []
-        keyword_ids: list[int] = []
-        if mode != "keyword":
-            vector = await asyncio.to_thread(embedder.embed_query, question)
-            vector_ids = await _ids(connection, VECTOR_RANKING, [source, str(vector), CANDIDATES])
-        if mode != "vector":
-            keyword_ids = await _ids(connection, KEYWORD_RANKING, [question, source, CANDIDATES])
-        scores = fused_scores([vector_ids, keyword_ids])
-        best = sorted(scores, key=lambda item_id: (-scores[item_id], item_id))[:limit]
-        cursor = await connection.execute(ITEMS, [best])
-        items = {row[0]: row[1:] for row in await cursor.fetchall()}
-    return [
-        SearchResult(
-            item=_item(*items[item_id]),
-            score=scores[item_id],
-            vector_rank=_rank(vector_ids, item_id),
-            keyword_rank=_rank(keyword_ids, item_id),
+    if len(question) > MAX_QUESTION_LENGTH:
+        raise ValueError(f"The question is longer than {MAX_QUESTION_LENGTH} characters")
+    question = question.replace("\x00", "")
+    vector = None
+    if mode != "keyword":
+        vector = str(await asyncio.to_thread(embedder.embed_query, question))
+    params = {
+        "question": question,
+        "words": MAX_QUESTION_WORDS,
+        "vector": vector,
+        "keywords": mode != "vector",
+        "source": source,
+        "candidates": CANDIDATES,
+    }
+    async with await psycopg.AsyncConnection.connect(conninfo, row_factory=dict_row) as connection:
+        cursor = await connection.execute(SEARCH, params)
+        rows = await cursor.fetchall()
+    results = []
+    for row in rows:
+        ranks = row.pop("vector_rank"), row.pop("keyword_rank")
+        results.append(
+            SearchResult(
+                item=SchemaItem.model_validate(row),
+                score=fused_score(ranks),
+                vector_rank=ranks[0],
+                keyword_rank=ranks[1],
+            )
         )
-        for item_id in best
-    ]
-
-
-async def _ids(connection: psycopg.AsyncConnection, sql: str, params: list[object]) -> list[int]:
-    cursor = await connection.execute(sql, params)
-    return [row[0] for row in await cursor.fetchall()]
-
-
-def _rank(ranking: list[int], item_id: int) -> int | None:
-    return ranking.index(item_id) + 1 if item_id in ranking else None
-
-
-def _item(
-    source: str, kind: str, table: str, column: str | None, declared_in: str | None, text: str
-) -> SchemaItem:
-    return SchemaItem.model_validate(
-        {
-            "source": source,
-            "kind": kind,
-            "table": table,
-            "column": column,
-            "declared_in": declared_in,
-            "text": text,
-        }
-    )
+    return sorted(results, key=lambda result: -result.score)[:limit]

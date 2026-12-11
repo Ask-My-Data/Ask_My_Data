@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 
 import psycopg
 import pytest
@@ -7,27 +7,23 @@ import pytest
 from askmydata.rag import (
     Embedder,
     SearchResult,
-    fused_scores,
+    fused_score,
     index_conninfo,
     search_conninfo,
     search_schema,
 )
 from askmydata.rag.quality import QUESTIONS, recall, reciprocal_rank
-from askmydata.rag.schema_search import RRF_K, Mode
+from askmydata.rag.schema_search import DEFAULT_LIMIT, MAX_QUESTION_LENGTH, RRF_K, Mode
 
 JOIN = "Join ecommerce.orders with ecommerce.customers"
 
 
-class NoQueryEmbedder:
-    def embed_passages(self, texts: Sequence[str]) -> list[list[float]]:
-        raise AssertionError("not used")
-
-    def embed_query(self, question: str) -> list[float]:
-        raise AssertionError("a keyword search must not embed the question")
-
-
 def search(
-    question: str, source: str, embedder: Embedder, limit: int = 5, mode: Mode = "hybrid"
+    question: str,
+    source: str,
+    embedder: Embedder,
+    limit: int = DEFAULT_LIMIT,
+    mode: Mode = "hybrid",
 ) -> list[SearchResult]:
     return asyncio.run(
         search_schema(question, source, embedder, search_conninfo(), limit=limit, mode=mode)
@@ -39,13 +35,18 @@ def found(results: list[SearchResult]) -> list[tuple[str, str, str | None]]:
 
 
 def test_fusion_adds_the_reciprocal_ranks_of_each_search() -> None:
-    scores = fused_scores([[7, 3], [3, 9]])
+    assert fused_score([2, 1]) == 1 / (RRF_K + 2) + 1 / (RRF_K + 1)
+    assert fused_score([None, 3]) == 1 / (RRF_K + 3)
+    assert fused_score([None, None]) == 0
 
-    assert scores == {
-        7: 1 / (RRF_K + 1),
-        3: 1 / (RRF_K + 2) + 1 / (RRF_K + 1),
-        9: 1 / (RRF_K + 2),
-    }
+
+def test_a_too_long_question_is_refused_before_any_work(
+    embedder: Embedder, queries: list[str]
+) -> None:
+    with pytest.raises(ValueError, match="longer than"):
+        asyncio.run(search_schema("x" * (MAX_QUESTION_LENGTH + 1), "any", embedder, conninfo=""))
+
+    assert queries == []
 
 
 def test_quality_measures_compare_found_tables_with_expected_ones() -> None:
@@ -80,36 +81,40 @@ def test_results_are_ranked_passages_with_scores_and_provenance(
 @pytest.mark.postgres
 @pytest.mark.parametrize("mode", ["vector", "keyword"])
 def test_one_search_alone_reports_only_its_ranks(
-    index_postgres: Callable[[], int], source: str, embedder: Embedder, mode: Mode
+    index_postgres: Callable[[], int],
+    source: str,
+    embedder: Embedder,
+    queries: list[str],
+    mode: Mode,
 ) -> None:
     index_postgres()
-    used = embedder if mode == "vector" else NoQueryEmbedder()
 
-    results = search(JOIN, source, used, mode=mode)
+    results = search(JOIN, source, embedder, mode=mode)
 
     assert found(results)[0] == ("join", "ecommerce.orders", "customer_id")
+    assert queries == ([] if mode == "keyword" else [JOIN])
     assert all((r.vector_rank is None) == (mode == "keyword") for r in results)
     assert all((r.keyword_rank is None) == (mode == "vector") for r in results)
 
 
 @pytest.mark.postgres
 def test_keywords_match_parts_of_technical_names(
-    index_postgres: Callable[[], int], source: str
+    index_postgres: Callable[[], int], source: str, embedder: Embedder
 ) -> None:
     index_postgres()
 
-    results = search("consumption kwh", source, NoQueryEmbedder(), limit=1, mode="keyword")
+    results = search("consumption kwh", source, embedder, limit=1, mode="keyword")
 
     assert found(results) == [("column", "energy.readings", "consumption_kwh")]
 
 
 @pytest.mark.postgres
 def test_keywords_match_one_part_of_a_qualified_name(
-    index_postgres: Callable[[], int], source: str
+    index_postgres: Callable[[], int], source: str, embedder: Embedder
 ) -> None:
     index_postgres()
 
-    results = search("readings", source, NoQueryEmbedder(), mode="keyword")
+    results = search("readings", source, embedder, mode="keyword")
 
     assert results
     assert {r.item.table for r in results} == {"energy.readings"}
@@ -117,7 +122,15 @@ def test_keywords_match_one_part_of_a_qualified_name(
 
 @pytest.mark.postgres
 @pytest.mark.parametrize(
-    "question", ["", "'; DROP TABLE rag.schema_items; --", "a & !b | (c:*", "file.txt:5"]
+    "question",
+    [
+        "",
+        "'; DROP TABLE rag.schema_items; --",
+        "a & !b | (c:*",
+        "file.txt:5",
+        "orders\x00customers",
+        " ".join(f"w{n}" for n in range(300))[:MAX_QUESTION_LENGTH],
+    ],
 )
 def test_any_question_is_only_data(
     index_postgres: Callable[[], int], source: str, embedder: Embedder, question: str

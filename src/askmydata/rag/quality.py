@@ -9,15 +9,13 @@ from `docs/evaluation/`, so tuning the search cannot leak the benchmark.
 import asyncio
 from collections.abc import Sequence
 
-import psycopg
-
 from askmydata.connectors import PostgresConnector
 from askmydata.rag.accounts import index_conninfo, search_conninfo
 from askmydata.rag.embeddings import E5Embedder, Embedder
-from askmydata.rag.schema_index import index_schema
+from askmydata.rag.schema_index import index_schema, remove_source
 from askmydata.rag.schema_search import Mode, search_schema
 
-SOURCE = "quality"
+SOURCE = "__quality__"
 TOP = 3
 MODES: tuple[Mode, ...] = ("vector", "keyword", "hybrid")
 
@@ -89,8 +87,7 @@ async def measure(embedder: Embedder) -> dict[Mode, tuple[float, float]]:
             scores[mode] = (sum(recalls) / len(recalls), sum(ranks) / len(ranks))
         return scores
     finally:
-        with psycopg.connect(index_conninfo()) as connection:
-            connection.execute("DELETE FROM rag.schema_items WHERE source = %s", [SOURCE])
+        await remove_source(SOURCE, index_conninfo())
 
 
 def main() -> None:

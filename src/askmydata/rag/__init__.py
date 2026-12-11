@@ -8,9 +8,9 @@ from askmydata.rag.embeddings import (
     E5Embedder,
     Embedder,
 )
-from askmydata.rag.schema_index import index_schema
+from askmydata.rag.schema_index import index_schema, remove_source
 from askmydata.rag.schema_items import SchemaItem, schema_items
-from askmydata.rag.schema_search import SearchResult, fused_scores, search_schema
+from askmydata.rag.schema_search import SearchResult, fused_score, search_schema
 
 __all__ = [
     "EMBEDDING_DIMENSIONS",
@@ -20,9 +20,10 @@ __all__ = [
     "Embedder",
     "SchemaItem",
     "SearchResult",
-    "fused_scores",
+    "fused_score",
     "index_conninfo",
     "index_schema",
+    "remove_source",
     "schema_items",
     "search_conninfo",
     "search_schema",

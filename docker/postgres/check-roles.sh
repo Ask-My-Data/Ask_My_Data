@@ -42,6 +42,29 @@ read_write() {
     printf 'BEGIN READ WRITE;\n%s;\nROLLBACK;\n' "$1"
 }
 
+refused_datasets() {
+    for csv in data/*/*.csv; do
+        dataset=$(basename "$(dirname "$csv")")
+        table=$(basename "$csv" .csv)
+        refused "$DENIED" "${1}read $dataset.$table" "SELECT 1 FROM \"$dataset\".\"$table\" LIMIT 1"
+    done
+}
+
+refused_other_databases() {
+    for database in postgres template1; do
+        DATABASE=$database refused "$DENIED" "${1}connect to the $database database" "SELECT 1"
+    done
+    unset DATABASE
+}
+
+limited() {
+    refused "$DENIED" "${1}lift the temporary file limit" "SET temp_file_limit = -1"
+    allowed "${1}temporary files are limited" \
+        "SELECT 1 / (current_setting('temp_file_limit') <> '-1')::int"
+    allowed "${1}connections are limited" \
+        "SELECT 1 / (rolconnlimit > 0)::int FROM pg_roles WHERE rolname = current_user"
+}
+
 for csv in data/*/*.csv; do
     dataset=$(basename "$(dirname "$csv")")
     table=$(basename "$csv" .csv)
@@ -71,24 +94,12 @@ refused "$DENIED" "create a large object" "$(read_write "SELECT lo_from_bytea(0,
 refused "$DENIED" "become a file reader" "SET ROLE pg_read_server_files"
 refused "$DENIED" "become a command runner" "SET ROLE pg_execute_server_program"
 refused "$DENIED" "read the retrieval index" "SELECT 1 FROM rag.schema_items"
-refused "$DENIED" "lift the temporary file limit" "SET temp_file_limit = -1"
-allowed "temporary files are limited" \
-    "SELECT 1 / (current_setting('temp_file_limit') <> '-1')::int"
-allowed "connections are limited" \
-    "SELECT 1 / (rolconnlimit > 0)::int FROM pg_roles WHERE rolname = current_user"
-
-for database in postgres template1; do
-    DATABASE=$database refused "$DENIED" "connect to the $database database" "SELECT 1"
-done
-unset DATABASE
+limited ""
+refused_other_databases ""
 
 export ACCOUNT=INDEXER
 allowed "indexer: create a table in rag" "$(read_write 'CREATE TABLE rag.extra (id integer)')"
-for csv in data/*/*.csv; do
-    dataset=$(basename "$(dirname "$csv")")
-    table=$(basename "$csv" .csv)
-    refused "$DENIED" "indexer: read $dataset.$table" "SELECT 1 FROM \"$dataset\".\"$table\" LIMIT 1"
-done
+refused_datasets "indexer: "
 refused "$DENIED" "indexer: create a table in public" "$(read_write 'CREATE TABLE public.extra (id integer)')"
 refused "$DENIED" "indexer: create a temporary table" "$(read_write 'CREATE TEMPORARY TABLE extra (id integer)')"
 refused "$DENIED" "indexer: create a schema" "$(read_write 'CREATE SCHEMA extra')"
@@ -96,30 +107,27 @@ refused "$DENIED" "indexer: create an extension" "$(read_write 'CREATE EXTENSION
 refused "$DENIED" "indexer: run a server command" "$(read_write "COPY (SELECT 1) TO PROGRAM 'id'")"
 refused "$DENIED" "indexer: read a server file" "SELECT pg_read_file('/etc/passwd')"
 refused "$DENIED" "indexer: create a large object" "$(read_write "SELECT lo_from_bytea(0, 'x'::bytea)")"
-for database in postgres template1; do
-    DATABASE=$database refused "$DENIED" "indexer: connect to the $database database" "SELECT 1"
-done
-unset ACCOUNT DATABASE
+refused_other_databases "indexer: "
+allowed "indexer: create a table for the searcher checks" \
+    "DROP TABLE IF EXISTS rag.searcher_check; CREATE TABLE rag.searcher_check AS SELECT 1 AS id"
 
 export ACCOUNT=SEARCHER
-printf 'BEGIN;\nCREATE TABLE rag.searcher_check (id integer);\nINSERT INTO rag.searcher_check VALUES (1);\nCOMMIT;\n' | ACCOUNT=INDEXER as_account >/dev/null
 allowed "searcher: read the retrieval index" "SELECT id FROM rag.searcher_check"
 refused "$READ_ONLY" "searcher: write in the default transaction" "INSERT INTO rag.searcher_check VALUES (2)"
 refused "$DENIED" "searcher: write to the retrieval index" "$(read_write 'INSERT INTO rag.searcher_check VALUES (2)')"
 refused "$DENIED" "searcher: delete from the retrieval index" "$(read_write 'DELETE FROM rag.searcher_check')"
 refused "$DENIED" "searcher: create a table in rag" "$(read_write 'CREATE TABLE rag.extra (id integer)')"
-for csv in data/*/*.csv; do
-    dataset=$(basename "$(dirname "$csv")")
-    table=$(basename "$csv" .csv)
-    refused "$DENIED" "searcher: read $dataset.$table" "SELECT 1 FROM \"$dataset\".\"$table\" LIMIT 1"
-done
+refused_datasets "searcher: "
 refused "$DENIED" "searcher: create a temporary table" "$(read_write 'CREATE TEMPORARY TABLE extra (id integer)')"
 refused "$DENIED" "searcher: read a server file" "SELECT pg_read_file('/etc/passwd')"
-for database in postgres template1; do
-    DATABASE=$database refused "$DENIED" "searcher: connect to the $database database" "SELECT 1"
-done
-printf 'DROP TABLE rag.searcher_check;\n' | ACCOUNT=INDEXER as_account >/dev/null
-unset ACCOUNT DATABASE
+refused_other_databases "searcher: "
+limited "searcher: "
+allowed "searcher: queries are time-limited" \
+    "SELECT 1 / (current_setting('statement_timeout') <> '0')::int"
+
+export ACCOUNT=INDEXER
+allowed "indexer: drop the table of the searcher checks" "DROP TABLE rag.searcher_check"
+unset ACCOUNT
 
 if docker compose exec -T postgres sh -c '
     for a in POSTGRES_PASSWORD POSTGRES_READER_PASSWORD POSTGRES_INDEXER_PASSWORD POSTGRES_SEARCHER_PASSWORD; do

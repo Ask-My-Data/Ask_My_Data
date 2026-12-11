@@ -39,16 +39,23 @@ closest to a question, best first, each with its provenance, its score and its r
   `1 / (60 + rank)` per search that found it (reciprocal rank fusion). Ranks only: the two
   searches never need comparable scores.
 
+Both rankings and the passages are read by one SQL query, so a search sees one state of the
+index even while the source is reindexed; the fusion runs in Python on at most 100 rows.
+
 The question is only ever a query parameter, and its words become quoted literals of the text
-query: no operator of the question (`&`, `!`, `:*`) is interpreted. A source holds a few hundred
-passages, so both searches scan the table and are exact: no approximate vector index.
+query: no operator of the question (`&`, `!`, `:*`) is interpreted. A question longer than 1,000
+characters is refused with `ValueError` before any work, NUL characters are removed, and only its
+first 64 distinct words reach the keyword search: a long question cannot slow the server down. A
+source holds a few hundred passages, so both searches scan the table and are exact: no approximate
+vector index.
 
 `mode="vector"` or `mode="keyword"` keeps one search, to measure what each brings.
 
 ### Quality
 
 `uv run --group embeddings --env-file .env python -m askmydata.rag.quality` indexes the Compose
-PostgreSQL with e5 and asks 24 hand-written questions (French and English) whose expected tables
+PostgreSQL with e5 under the source `__quality__`, removed afterwards (tests use `__test__`), and
+asks 24 hand-written questions (French and English) whose expected tables
 are known. The questions are written for this measure only, never taken from the benchmark corpus
 or `docs/evaluation/`, so tuning the search cannot leak the benchmark.
 
@@ -69,7 +76,7 @@ less often right, when a keyword match on a wrong table ranks high.
 | Account | Variables | Rights |
 |---|---|---|
 | indexing | `RAG_PGUSER`, `RAG_PGPASSWORD` | owns the `rag` schema and creates `rag.schema_items` on its first run; cannot read the dataset tables |
-| search | `SEARCH_PGUSER`, `SEARCH_PGPASSWORD` | reads the `rag` tables (`USAGE` and default `SELECT`), read-only transactions; cannot write, create or read the dataset tables |
+| search | `SEARCH_PGUSER`, `SEARCH_PGPASSWORD` | reads the `rag` tables (`USAGE` and default `SELECT`), read-only transactions; cannot write, create or read the dataset tables; at most 20 connections, 1 GB of temporary files and 5 s per statement |
 
 `backend` receives the search account, never the indexing one. The read-only account used by the
 connectors, and so by the SQL the model writes, has no right on the `rag` schema: it cannot read
