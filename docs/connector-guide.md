@@ -213,7 +213,9 @@ class SqliteConnector:
 
     @property
     def capabilities(self) -> Capabilities:
-        return Capabilities(dialect=self.DIALECT, supports_joins=True, max_rows=self._limits.max_rows)
+        return Capabilities(
+            dialect=self.DIALECT, supports_joins=True, max_rows=self._limits.max_rows
+        )
 
     async def schema(self) -> Schema:
         return self._schema
