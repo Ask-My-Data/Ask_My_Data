@@ -20,13 +20,11 @@ data is synthetic.
 
 ### Headcount
 
-The number of employees in post on the reporting date. It covers every contract type and every
-employee, including those without a department.
+The number of employees in post on the reporting date. It covers every contract type.
 
 ### Headcount by department
 
-Headcount grouped by `department_id`, with the name from `departments`. Employees without a
-department are listed on their own line, so that the departments add up to the headcount.
+Headcount grouped by `department_id`, with the name from `departments`.
 
 ### Leavers
 

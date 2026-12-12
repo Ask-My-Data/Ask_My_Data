@@ -19,5 +19,3 @@ The number of active customers of a year is measured on 31 December of that year
 | Activity rate | Active customers divided by all customers who have signed up before the reporting date |
 | Repeat customer | A customer with two or more counted orders in a period |
 | Repeat rate | Repeat customers divided by customers with at least one counted order in the period |
-
-Customers are identified by `customer_id`.

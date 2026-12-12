@@ -82,12 +82,3 @@ A customer whose first counted order falls in the period. This is not the accoun
 
 Revenue divided by the number of distinct customers who have at least one counted order in the
 period.
-
-### Active customer
-
-See the customer metrics document of the Customer Insights team.
-
-## Customers
-
-A customer is identified by `customer_id`. Names are not unique: two customers can have the same
-first and last name.

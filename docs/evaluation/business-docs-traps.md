@@ -33,10 +33,12 @@ scenarios (#73), together with the data traps of [dataset-traps.md](dataset-trap
 These data traps from [dataset-traps.md](dataset-traps.md) are not mentioned in any business
 document. The system has to find them in the data:
 
-- the monthly salary of interns, and the 60% salary of part-time employees (`hr`);
+- the monthly salary of interns, the 60% salary of part-time employees and the employees
+  without a department (`hr`);
 - the missing consumption of site `WH-03`, the late opening of `ST-04` and the outlier of
   `OF-02` (`energy`);
 - customers without a city and customers with the same name (`ecommerce`).
+- comparing sites over different periods (`energy`).
 
 The order status handling of `ecommerce` is documented (see `ecommerce/kpi-definitions.md`), as
 the dataset traps ask.

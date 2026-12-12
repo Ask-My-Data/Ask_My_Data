@@ -29,8 +29,7 @@ The sum of daily consumption over the sites and days in scope, in kWh. Totals ca
 
 ### Average daily consumption
 
-The mean of daily consumption of a site over the days of the period. To compare sites, use the
-same period for each of them.
+The mean of daily consumption of a site over the days of the period.
 
 ### Consumption by site type
 
