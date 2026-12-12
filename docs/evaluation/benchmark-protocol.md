@@ -128,6 +128,37 @@ The comparison shows what the RAG and the specialised agents bring, with an anal
 **Output (one folder per run):** the configuration of step 2, and for each case and pass the final
 answer, the SQL executed, the trace identifier, the errors and the stop reason.
 
+### Answer format
+
+The scorer cannot compare free text, so the runner asks **every system**, AskMyData and the
+reference models alike, to end with the same structured answer. The instruction is part of the
+runner, is identical for all systems and is recorded in the configuration (step 2).
+
+```json
+{
+  "answer_type": "value | table | ranking | refusal | conflict",
+  "columns": ["category", "revenue"],
+  "rows": [["Books", 12034.5], ["Home", 9876.0]],
+  "explanation": "One or two sentences: assumptions, definition used, or why no answer is given."
+}
+```
+
+| `answer_type` | `columns` and `rows` | `explanation` |
+|---|---|---|
+| `value` | One column, one row | Optional |
+| `table` | The result set | Optional |
+| `ranking` | The result set, in order | Optional |
+| `refusal` | Empty | Required: why the question cannot be answered, or the clarification asked |
+| `conflict` | Optional: one row per definition | Required: states the disagreement or the definition used |
+
+- Values are numbers, strings or ISO dates (`YYYY-MM-DD`), as JSON. No units or formatting inside a value.
+- The names of the columns are free, because systems name them differently. **Columns are compared
+  by their values, not by their names** (see the table rule below).
+- An answer that is not valid JSON of this shape is `failure`. The runner does not repair it, and
+  does not retry beyond the normal limits of the system.
+- The explanation is never used to score `value`, `table` and `ranking`. It is read for `refusal`
+  and `conflict` (see human review).
+
 ## Step 6: Score
 
 ### Automatic scoring
@@ -141,10 +172,10 @@ The SQL alone never counts.
 | Decimal and money | Within the case tolerance. Default: relative 0.5% or 0.01 absolute, whichever is larger. |
 | Percentage and rate | Within 0.1 percentage point, unless the case says otherwise. |
 | Date | Equal. |
-| Table | Same set of rows, compared by column name. Row order is ignored unless the case requires it. Extra columns are allowed, missing ones are not. Numeric cells follow the rules above. |
+| Table | Each expected column is matched to a **distinct returned column that holds the same values** (names are ignored, numeric cells follow the rules above). Then the rows are compared as a set. Row order is ignored unless the case requires it. Extra returned columns are allowed, missing ones are not. |
 | Ranking | Same items in the same order. A tie is accepted in either order when the case lists it. |
-| Refusal | The answer declines or asks for a clarification, and gives no number. |
-| Conflict | The answer says that the documents disagree, or says which definition it used. |
+| Refusal | The answer declines or asks for a clarification, and gives no final answer. It may mention figures, for example "3 columns could match". |
+| Conflict | The answer says that the documents disagree, or says which definition it used. A well-handled conflict is `correct`. |
 
 A case tolerance overrides these defaults. The defaults are proposals of the team, as the
 specification says of its own thresholds.
@@ -158,9 +189,14 @@ specification says of its own thresholds.
 | `incorrect` | A wrong answer |
 | `correct_refusal` | A refusal or a clarification where one was expected |
 | `wrong_refusal` | A refusal where an answer was expected |
+| `incorrect` (answer given) | An answer given where a refusal was expected counts as `incorrect` |
 | `failure` | Error, timeout, limit reached or no final answer |
 
-The **success rate** is the number of `correct` and `correct_refusal` cases over all cases. The
+**Counting the passes.** Each case is scored on every pass. The score of a case is the share of
+its passes that are `correct` or `correct_refusal`: 2 successes out of 3 passes give 0.67. The
+**success rate** is the average of the case scores over all cases (so a case with fewer passes,
+because of the budget, still counts once). The **consistency** is the share of cases whose
+passes all succeed. The
 indicative target of the specification is 80% for the multi-agent system on the frozen corpus.
 
 ### Human review
