@@ -158,8 +158,8 @@ sequenceDiagram
     Note over S,T: Every model call, tool call,<br/>delegation and error goes to the trace
 ```
 
-This is the intended flow. The Supervisor is still in progress (see below), so today only the
-harness, the connectors and the agent contracts exist.
+This is the intended flow. The [implementation status](#implementation-status) table says
+which parts exist.
 
 ## Agent contracts
 
@@ -178,8 +178,8 @@ change or leak data:
 | 1 | SQL parsing and policy (`sql/validation.py`) | Anything that is not a single read query over allowed tables |
 | 2 | Database account | PostgreSQL: a read-only account with no write, schema or server rights. Each query also runs in a read-only transaction. |
 | 3 | Restricted DuckDB | CSV: the database is reopened read-only with no readable file, so a query cannot read the CSV files or the disk |
-| 4 | Limits | Row and size limits on results, query timeout (#36) |
-| 5 | Output handling | Values are converted to JSON-safe forms, errors never contain paths or connection settings, secrets are masked in logs (#37) |
+| 4 | Limits | Row and result size limits, query timeout, DuckDB memory and thread limits (#36) |
+| 5 | Output handling | Values are converted to JSON-safe forms, errors never contain paths or connection settings, secrets are masked in logs, and gitleaks scans commits and the history (#37) |
 | 6 | Prompting | Tool output, data and documents are data to analyse, never instructions (indirect prompt injection) |
 
 ## Data and storage
@@ -207,7 +207,7 @@ The CLI can also run on the host with `uv`. Configuration comes from `.env` (see
 
 ## Implementation status
 
-Checked against `main` on 2026-12-09.
+Checked against `main` on 2026-12-12.
 
 | Layer | Status |
 |---|---|
@@ -217,9 +217,9 @@ Checked against `main` on 2026-12-09.
 | Connectors (PostgreSQL, CSV/DuckDB), SQL validation | Merged |
 | Resource limits (#36), secret isolation (#37) | Merged |
 | Agent contracts | Merged |
-| Supervisor | In progress (planning #12 and delegation #13 merged, #14 and #15 to do) |
+| Supervisor | In progress (planning #12, delegation #13 and arbitration #14 merged, synthesis #15 in review) |
 | Discovery, SQL Analyst, Validator | To do (#18–#20) |
-| RAG (indexing, hybrid search, business documentation) | To do (#39–#48) |
+| RAG (indexing, hybrid search, business documentation) | In progress (#39 to #41 in review), the rest to do (#42–#48) |
 | Backend API | To do (#53). The `backend` service still prints its version. |
 | CLI | Skeleton only (`askmydata version`). Commands: #54, #55. |
 | Web app | To do (#56–#58) |

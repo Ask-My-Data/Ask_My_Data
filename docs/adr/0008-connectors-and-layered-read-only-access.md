@@ -27,8 +27,9 @@ same question should work on both source types.
 5. **The checks are independent.** The parser, the database account and the restricted DuckDB
    connection each block writes on their own. A flaw in the parser alone is not enough to modify
    data.
-6. **Results are bounded and normalised.** A result keeps at most `max_rows` rows and says when
-   it was cut (`truncated`). NaN, infinity and dates are converted to JSON-safe values. Error
+6. **Results are bounded and normalised.** A result keeps at most `max_rows` rows and
+   `max_result_chars` characters, a query stops at `query_timeout`, and the result says when it
+   was cut (`truncated`). NaN, infinity and dates are converted to JSON-safe values. Error
    messages never contain paths or connection settings, since they reach prompts and logs.
 7. **Adding a source means implementing the interface**, with the same checks. The connector
    guide (#32) explains how.
@@ -42,8 +43,10 @@ same question should work on both source types.
 - Tools see PostgreSQL types as text when they have no JSON form, so a value may arrive as
   PostgreSQL writes it.
 - CSV data is read once when the source opens. A file changed later is only seen after reopening.
-- Memory and time limits for DuckDB and statement timeouts for PostgreSQL are still to come
-  (#36). Until then, a query can use a lot of memory or time.
+- Both connectors apply the same `ConnectorLimits` (#36): rows, result size, query timeout, and
+  DuckDB memory and threads. One huge value built by a single function (`range`, `repeat`,
+  `string_agg`) is outside the database memory limits and is loaded before the size limit can
+  refuse it. Only a memory limit on the backend container bounds it (#53).
 - Each new dialect needs its own validation rules and tests.
 
 ## Alternatives considered
