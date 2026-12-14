@@ -1,17 +1,16 @@
 """Acceptance test F01: the custom harness runs a simulated 3-call sequence (#11).
 
 Everything is real except the model: sessions saved to disk, the agentic loop, the tool registry
-and the event log. The model is the scripted mock adapter and the network is blocked, so the test
-is deterministic and runs offline.
+and the event log. The model is the scripted mock adapter and the network is blocked
+(`offline` fixture), so the test is deterministic and runs offline.
 
 The scripted model chains three different tools, each call using the result of the previous one:
 list the tables, describe one, then query it.
 """
 
 import asyncio
-import socket
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any
 
 import pytest
 
@@ -33,6 +32,8 @@ from askmydata.harness.tools import Tool, ToolRegistry
 from askmydata.harness.trace import EventLog
 from askmydata.llm import LLMResponse
 from askmydata.llm.mock import MockAdapter
+
+pytestmark = pytest.mark.usefixtures("offline")
 
 QUESTION = "How many orders were delivered?"
 ANSWER = AssistantMessage(content="1532 orders were delivered.")
@@ -112,19 +113,6 @@ class FakeSource:
                 Tool("run_sql", "Run a read query.", SqlParams, Rows, "read_data", self.run_sql),
             ]
         )
-
-
-def _no_network(*args: object, **kwargs: object) -> NoReturn:
-    raise AssertionError("the F01 acceptance test must not use the network")
-
-
-@pytest.fixture(autouse=True)
-def offline(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Any attempt to open a connection fails the test."""
-    monkeypatch.setattr(socket.socket, "connect", _no_network)
-    monkeypatch.setattr(socket.socket, "connect_ex", _no_network)
-    monkeypatch.setattr(socket, "create_connection", _no_network)
-    monkeypatch.setattr(socket, "getaddrinfo", _no_network)
 
 
 class Harness:

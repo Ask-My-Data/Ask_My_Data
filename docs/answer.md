@@ -22,6 +22,18 @@ answer = await supervisor.answer(
 `context` is the user's session: delegations, statuses, decisions and the answer are recorded
 there. Planning, each agent and the synthesis call run in child sessions.
 
+### Acceptance test
+
+`tests/acceptance/test_f02_supervisor.py` (#16) runs a question that needs two SQL results with
+the real supervisor, the scripted mock model and stub agents (offline, deterministic). It reads
+the whole run back from the trace on disk, following child sessions, and checks that:
+
+- at least two specialized agents were delegated to, each in its own child session;
+- every decision is in the trace: the plan with a reason per step, each delegation with its
+  reason, the validator's rejection and the `rerun_step` with feedback, every step ending
+  `done`, and the `answer` event closing the user's session;
+- two runs give the same answer, decisions and model calls.
+
 ## The `Answer`
 
 | Field | Content |
