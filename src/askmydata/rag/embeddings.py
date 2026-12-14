@@ -13,6 +13,10 @@ class Embedder(Protocol):
         """One vector of `EMBEDDING_DIMENSIONS` numbers per text to index."""
         ...
 
+    def embed_query(self, question: str) -> list[float]:
+        """The vector of a question, comparable with those of the indexed texts."""
+        ...
+
 
 class E5Embedder:
     """`EMBEDDING_MODEL` on the CPU, through sentence-transformers (dependency group `embeddings`).
@@ -28,7 +32,11 @@ class E5Embedder:
         )
 
     def embed_passages(self, texts: Sequence[str]) -> list[list[float]]:
-        vectors = self._model.encode(
-            [f"passage: {text}" for text in texts], normalize_embeddings=True
-        )
+        return self._encode([f"passage: {text}" for text in texts])
+
+    def embed_query(self, question: str) -> list[float]:
+        return self._encode([f"query: {question}"])[0]
+
+    def _encode(self, texts: list[str]) -> list[list[float]]:
+        vectors = self._model.encode(texts, normalize_embeddings=True)
         return [[float(value) for value in vector] for vector in vectors]
