@@ -74,14 +74,14 @@ jobs:
       - name: Check datasets
         run: ./docker/postgres/check-datasets.sh
 
-      - name: Check read-only role
-        run: ./docker/postgres/check-reader-role.sh
+      - name: Check database roles
+        run: ./docker/postgres/check-roles.sh
 
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
 
-      - name: PostgreSQL connector tests
+      - name: PostgreSQL tests
         env:
           REQUIRE_POSTGRES: "1"
         run: uv run --locked --env-file .env pytest -m postgres
