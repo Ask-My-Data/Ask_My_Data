@@ -93,3 +93,14 @@ class ArbitrationPayload(Record):
     decision: ArbitrationDecision
     target_step_id: NonEmptyStr | None = None
     limit: ArbitrationLimit | None = None
+
+
+class AnswerPayload(Record):
+    """The supervisor's final answer (`docs/answer.md`), with query rows replaced by `row_count`.
+
+    `verification` is repeated outside `answer` so a trace can be filtered without reading it.
+    """
+
+    type: Literal["answer"] = "answer"
+    verification: Literal["verified", "unverified", "not_applicable"]
+    answer: dict[str, JsonValue]
