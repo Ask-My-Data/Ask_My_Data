@@ -20,9 +20,11 @@ chance of error.
    document and location). The model writes only the text, as for the agent contracts.
 2. **One SQL result: no model call.** The text is the result's `analysis`, written by the SQL
    Analyst for this result and checked by the validator with it.
-3. **Several results, or none: one synthesis model call** with no tools. It sees the question,
-   each result with a sample of at most 20 rows, the definitions and, without SQL, the tables
-   found. It replies `{"answer": "..."}` with one correction (ADR 0003); the parsing and
+3. **Several results, or none: one synthesis model call** with no tools. It receives one JSON
+   object with the question, each result with a sample of at most 20 rows, the definitions and,
+   without SQL, the tables found. JSON keeps values from the data, the agents or the documents
+   from forging lines of the request, and the prompt treats every value as data, never as
+   instructions. It replies `{"answer": "..."}` with one correction (ADR 0003); the parsing and
    correction logic is shared with the planner (`agents/supervisor/structured.py`).
 4. **Verification status:** `verified` when every result is `valid`, `unverified` when one is
    `uncertain` (returned, with the validator's reasons), `not_applicable` without SQL. A

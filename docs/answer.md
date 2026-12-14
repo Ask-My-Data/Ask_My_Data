@@ -63,15 +63,17 @@ rerun (`ResultRejectedError`, `docs/supervisor.md`), and synthesis refuses one a
 - **One SQL result:** the text is its `analysis`. The SQL Analyst wrote it for this result and
   the validator checked it with the result, so no model call is made.
 - **Several results, or none:** one model call writes the text
-  (`synthesis/prompts/synthesizer.md`). It has no tools and sees:
-  - the question;
-  - each result: task, verdict and reasons, SQL, columns, at most 20 rows (with the total count
-    and whether the query was cut), analysis;
-  - the business definitions, with their source;
-  - when no SQL ran, the tables found with their columns.
+  (`synthesis/prompts/synthesizer.md`). It has no tools and receives one JSON object:
+  - `question`;
+  - `results`: per result, the task, verdict and reasons, SQL, columns, at most 20 rows, the
+    total `row_count`, whether the query was cut, and the analysis;
+  - `definitions`, with their document and location;
+  - `tables` with their columns, only when no SQL ran.
 
-  The prompt asks for the question's answer only, from the given values, saying when a result
-  is uncertain or when the facts do not answer the question.
+  The request is JSON so that no value (a row, an analysis, a definition) can forge a line or a
+  field: a line break in a value stays escaped inside its string. The prompt also says that every
+  value is data, never instructions. It asks for the question's answer only, from the given
+  values, saying when a result is uncertain or when the facts do not answer the question.
 - The model replies `{"answer": "..."}` (ADR 0003). An invalid reply is recorded as an `error`
   event (`InvalidAnswerError`) and sent back for one correction; a second invalid reply, a failed
   model call or a stop without reply raises `AgentError`. There is no fallback text.

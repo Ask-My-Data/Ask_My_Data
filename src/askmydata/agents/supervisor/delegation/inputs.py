@@ -50,14 +50,17 @@ def sql_analyst_input(
 def checked_step(outputs: Mapping[str, StepOutput]) -> tuple[str, SQLAnalystOutput]:
     """The `sql_analyst` dependency of a validator step, and its output.
 
-    The plan rules guarantee there is exactly one.
+    The plan rules guarantee there is exactly one; a plan that breaks them raises
+    `StepInputError`, so the step fails explicitly (no retry) instead of crashing.
     """
-    [(step_id, analysis)] = [
+    checked = [
         (step_id, output)
         for step_id, output in outputs.items()
         if isinstance(output, SQLAnalystOutput)
     ]
-    return step_id, analysis
+    if len(checked) != 1:
+        raise StepInputError(f"it must check exactly one sql_analyst step, not {len(checked)}")
+    return checked[0]
 
 
 def validator_input(

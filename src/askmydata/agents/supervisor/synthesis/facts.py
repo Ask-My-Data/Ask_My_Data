@@ -32,7 +32,9 @@ def collect_results(plan: Plan, outputs: Mapping[str, StepOutput]) -> tuple[Answ
         if step.agent != "sql_analyst":
             continue
         analysis = _output(outputs, step.id, SQLAnalystOutput)
-        check = verdicts[step.id]
+        check = verdicts.get(step.id)
+        if check is None:
+            raise SynthesisError(f"the result of step {step.id!r} was not checked by a validator")
         if check.verdict == "invalid":
             raise SynthesisError(f"the result of step {step.id!r} was rejected by the validator")
         results.append(
@@ -83,13 +85,22 @@ def _discovery_contexts(outputs: Mapping[str, StepOutput], data_source: str) -> 
 
 
 def _verdicts(plan: Plan, outputs: Mapping[str, StepOutput]) -> dict[str, ValidatorOutput]:
-    """The last verdict on each `sql_analyst` step, by the id of that step."""
+    """The last verdict on each `sql_analyst` step, by the id of that step.
+
+    The plan rules give each validator exactly one `sql_analyst` dependency; a plan that breaks
+    them raises `SynthesisError`, like every other failure of synthesis.
+    """
     sql_steps = {step.id for step in plan.steps if step.agent == "sql_analyst"}
     verdicts = {}
     for step in plan.steps:
-        if step.agent == "validator":
-            [checked] = [d for d in step.depends_on if d in sql_steps]
-            verdicts[checked] = _output(outputs, step.id, ValidatorOutput)
+        if step.agent != "validator":
+            continue
+        checked = [d for d in step.depends_on if d in sql_steps]
+        if len(checked) != 1:
+            raise SynthesisError(
+                f"validator step {step.id!r} checks {len(checked)} sql_analyst steps, not one"
+            )
+        verdicts[checked[0]] = _output(outputs, step.id, ValidatorOutput)
     return verdicts
 
 
