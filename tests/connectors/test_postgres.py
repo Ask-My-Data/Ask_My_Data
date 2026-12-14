@@ -9,7 +9,14 @@ import psycopg
 import pytest
 from psycopg.types.json import set_json_loads
 
-from askmydata.connectors import ConnectorError, ConnectorLimits, PostgresConnector, QueryResult
+from askmydata.connectors import (
+    ConnectorError,
+    ConnectorLimits,
+    CsvConnector,
+    PostgresConnector,
+    QueryResult,
+    Schema,
+)
 from askmydata.connectors import postgres as module
 from askmydata.connectors.base import DEFAULT_LIMITS
 from askmydata.sql import SQLValidationError
@@ -93,6 +100,31 @@ def test_columns_and_keys_are_read() -> None:
     assert [(k.column, k.references_table, k.references_column) for k in orders.foreign_keys] == [
         ("customer_id", "ecommerce.customers", "customer_id")
     ]
+
+
+def test_csv_files_have_the_same_keys_and_required_columns_as_postgresql() -> None:
+    async def csv_schema() -> Schema:
+        connector = await CsvConnector.open(DATA)
+        try:
+            return await connector.schema()
+        finally:
+            await connector.aclose()
+
+    def keys(schema: Schema) -> dict[str, object]:
+        return {
+            table.name: (
+                table.primary_key,
+                sorted(
+                    (k.column, k.references_table, k.references_column) for k in table.foreign_keys
+                ),
+                [(column.name, column.nullable) for column in table.columns],
+            )
+            for table in schema.tables
+        }
+
+    postgres = with_source(lambda connector: connector.schema())
+
+    assert keys(asyncio.run(csv_schema())) == keys(postgres)
 
 
 def test_a_query_returns_plain_json_values() -> None:
