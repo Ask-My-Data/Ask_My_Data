@@ -66,9 +66,12 @@ class DiscoveryOutput(Contract):
 
 
 class SQLAnalystInput(Contract):
+    """`feedback` holds the validator's reasons when the supervisor reruns a rejected task."""
+
     task: NonEmptyStr
     context: DataContext
     capabilities: Capabilities
+    feedback: tuple[NonEmptyStr, ...] = ()
 
 
 class SQLAnalystOutput(Contract):

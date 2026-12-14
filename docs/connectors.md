@@ -127,6 +127,29 @@ Column names come from user files: they are kept as written (duplicates become `
 `column2`) and must be quoted in SQL when they are not plain names. Names containing control
 characters (line breaks, NUL…) are refused, since they reach prompts and logs.
 
+### Keys and required columns
+
+A CSV file has no keys. They come from `<root>/<schema>/schema.sql` when it exists, the file
+that also creates the PostgreSQL tables (`data/<dataset>/schema.sql`), so both sources return
+the same primary keys, foreign keys and `NOT NULL` columns. Without it, a table has no keys and
+every column can be empty.
+
+- The file is parsed with sqlglot (PostgreSQL syntax), never run: only its `CREATE TABLE`
+  statements are read, and `COPY` or any other statement is ignored. Column types stay those
+  inferred by DuckDB, since queries run on DuckDB.
+- Unquoted names are lowercase, as in PostgreSQL. Its tables must be in the schema of its
+  directory; a foreign key can reference a table of another directory, must name the referenced
+  column, and links one column to one column.
+- A file larger than 1 MB, that cannot be parsed, is a symbolic link, or names a table or column
+  with no CSV file raises `ConnectorError` when the source opens: a wrong schema would lead the
+  model to wrong joins.
+- The data is checked against the file when the source opens, as PostgreSQL does when it loads
+  it: a declared `NOT NULL` column with empty values, a primary key with duplicates, or a
+  foreign key value missing from the referenced column, or of a type that cannot be compared
+  with it, raises `ConnectorError`. These checks are queries, not DuckDB constraints: DuckDB
+  refuses foreign keys between schemas, and a primary key index is slower to build than a
+  `GROUP BY`.
+
 ### DuckDB specifics
 
 Validation (`docs/sql-validation.md`) refuses file reads, table functions, `SHOW`/`SUMMARIZE` and

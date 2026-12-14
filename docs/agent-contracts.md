@@ -29,9 +29,6 @@ Contracts define what each agent receives and returns. They are in
 Token usage and intermediate queries are not part of the contracts. They come from the trace
 (#10), which also keeps them when an agent fails.
 
-`QueryResult` cannot show that rows are missing yet. Until this is added (#36), a partial result
-can look complete.
-
 ## Versions
 
 Every input and output has a `contract_version`, currently `1`. All contracts share the same
@@ -94,6 +91,10 @@ Finds the tables, columns, relations and business definitions relevant to a ques
 
 Writes and runs queries for one task, then explains the result of its final query. The
 supervisor can split a question into several tasks and run them at the same time.
+
+`feedback` is optional (empty by default). When the validator rejects a result, the supervisor
+runs the task again with the validator's reasons in `feedback` (`docs/supervisor.md`,
+Arbitration). The agent must take them into account in its new query.
 
 ### `SQLAnalystInput`
 

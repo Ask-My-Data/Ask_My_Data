@@ -62,7 +62,7 @@ def plan_errors(steps: tuple[SubTask, ...]) -> list[str]:
     """Every broken rule, so the model can fix them all in one correction."""
     errors: list[str] = []
     seen: dict[str, SubTask] = {}
-    needed_by_validator: set[str] = set()
+    checks: dict[str, int] = {}  # sql_analyst step -> validator steps checking it
 
     for step in steps:
         if step.id in seen:
@@ -82,10 +82,17 @@ def plan_errors(steps: tuple[SubTask, ...]) -> list[str]:
                 errors.append(
                     f"validator step {step.id!r} must depend on exactly one sql_analyst step"
                 )
-            needed_by_validator.update(checked)
+            for checked_id in checked:
+                checks[checked_id] = checks.get(checked_id, 0) + 1
         seen.setdefault(step.id, step)
 
     for step in steps:
-        if step.agent == "sql_analyst" and step.id not in needed_by_validator:
+        if step.agent != "sql_analyst":
+            continue
+        if step.id not in checks:
             errors.append(f"sql_analyst step {step.id!r} is not checked by a validator step")
+        elif checks[step.id] > 1:
+            # A rejected result is rerun by its validator step (#14): with two of them, one
+            # verdict could be about a result the other one replaced.
+            errors.append(f"sql_analyst step {step.id!r} is checked by several validator steps")
     return errors

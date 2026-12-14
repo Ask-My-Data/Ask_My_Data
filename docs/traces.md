@@ -10,7 +10,7 @@ Code: `src/askmydata/harness/trace.py` (`EventLog`) and `src/askmydata/redaction
 
 One file per session, `<directory>/<session_id>.jsonl` (default directory: `traces/`), with one
 JSON object per line, in order.
-Every event has the same envelope (`Event` in `src/askmydata/harness/models.py`):
+Every event has the same envelope (`Event` in `src/askmydata/harness/models/events.py`):
 
 | Field | Content |
 |---|---|
@@ -28,8 +28,10 @@ Event types:
 | `tool_call` | A tool call was executed or refused | `call` (tool, arguments), `observation` (output or error), `duration_ms` |
 | `error` | The run failed | `error_type`, `message` |
 | `plan` | The supervisor accepted a plan (`docs/supervisor.md`) | `steps`: `id`, `agent`, `task`, `reason`, `depends_on` |
-| `delegation_started` | The supervisor gave a step to an agent (`docs/supervisor.md`) | `step_id`, `agent`, `reason`, `child_session_id`, `depth`, `input` (query rows replaced by `row_count`) |
-| `delegation_ended` | The step finished | `step_id`, `status` (`done`, `failed`, `cancelled`), `duration_ms`, `output` (query rows replaced by `row_count`), `error_type` |
+| `delegation_started` | The supervisor gave a step to an agent (`docs/supervisor.md`) | `step_id`, `agent`, `reason`, `child_session_id`, `depth`, `attempt`, `input` (query rows replaced by `row_count`) |
+| `delegation_ended` | The step finished | `step_id`, `status` (`done`, `failed`, `cancelled`), `attempt`, `duration_ms`, `output` (query rows replaced by `row_count`), `error_type` |
+| `step_status` | The status of a plan step changed | `step_id`, `status` (`pending`, `running`, `done`, `failed`, `cancelled`), `attempt` |
+| `arbitration` | The supervisor decided what to do after a step failed or a result was rejected | `step_id`, `attempt`, `cause`, `error_type`, `reasons` (validator's), `decision` (`retry`, `rerun_step`, `fail`), `target_step_id`, `limit` |
 | `session_ended` | The run stopped | `stop_reason`, `iterations` |
 
 A plan rejected by the supervisor is an `error` event (`InvalidPlanError`) recorded after the
