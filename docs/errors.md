@@ -111,6 +111,8 @@ run failed first) has the code `not_executed`.
 |---|---|---|---|
 | `AgentError` | `agent_failed` | yes | An agent cannot return a valid output: a limit was reached, its model call failed, or its reply stayed invalid. A new run can succeed (ADR 0009) |
 | `InvalidReplyError` | `invalid_reply` | yes | The model's reply does not follow the expected JSON format. The model gets one correction attempt; the error then becomes the cause of an `AgentError` |
+| `InvalidAnalysisError` | `invalid_reply` | yes | The SQL Analyst's reply does not point to a complete query of its run (`docs/sql-analyst.md`) |
+| `InvalidVerdictError` | `invalid_reply` | yes | The Validator's reply is not a valid verdict (`docs/validator.md`) |
 | `InvalidPlanError` | `invalid_plan` | yes | The reply is not a valid plan (`docs/supervisor.md`) |
 | `InvalidAnswerError` | `invalid_answer` | yes | The reply is not a valid answer (`docs/answer.md`) |
 | `StepInputError` | `step_input` | no | The input of a step cannot be built from its dependencies (for example, discovery found another data source) |
