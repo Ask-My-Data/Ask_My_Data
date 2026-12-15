@@ -43,6 +43,7 @@ from askmydata.harness.models.supervisor_events import (
     ArbitrationPayload,
     DelegationEndedPayload,
     DelegationStartedPayload,
+    FailurePayload,
     PlannedStep,
     PlanPayload,
     StepStatus,
@@ -52,6 +53,7 @@ from askmydata.harness.models.usage import StopReason, TokenUsage
 
 __all__ = [
     "AnswerPayload",
+    "FailurePayload",
     "ArbitrationCause",
     "ArbitrationDecision",
     "ArbitrationLimit",

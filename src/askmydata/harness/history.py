@@ -10,11 +10,15 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from askmydata.errors import AskMyDataError
 from askmydata.harness.models import AssistantMessage, Message, SystemMessage, ToolCall, ToolMessage
 
 
-class InvalidHistoryError(ValueError):
+class InvalidHistoryError(AskMyDataError, ValueError):
     """The history breaks a rule that providers or the harness rely on."""
+
+    code = "invalid_history"
+    user_message = "The saved history of this session is invalid."
 
 
 def pending_calls(messages: Sequence[Message]) -> list[ToolCall]:

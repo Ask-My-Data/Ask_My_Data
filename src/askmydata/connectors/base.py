@@ -8,11 +8,33 @@ from typing import Protocol, Self
 
 from pydantic import JsonValue, PositiveFloat, PositiveInt, model_validator
 
+from askmydata.errors import AskMyDataError
 from askmydata.harness.models import NonEmptyStr, Record
 
 
-class ConnectorError(Exception):
-    """Raised by every connector when the source cannot answer (connection, SQL, schema)."""
+class ConnectorError(AskMyDataError):
+    """Raised by every connector when the source cannot answer (connection, SQL, schema).
+
+    Its message is sent to the model, which can often fix the query: it is not retried as is.
+    """
+
+    code = "source_error"
+    user_message = "The data source could not answer the query."
+
+
+class SourceUnavailableError(ConnectorError):
+    """The source cannot be reached, or no connection was free in time: a new call can pass."""
+
+    code = "source_unavailable"
+    retryable = True
+    user_message = "The data source is unavailable right now. Try again in a moment."
+
+
+class QueryTimeoutError(ConnectorError):
+    """The query ran longer than `query_timeout`: it must be made more selective."""
+
+    code = "query_timeout"
+    user_message = "A query on the data source took too long and was stopped."
 
 
 class ConnectorLimits(Record):
@@ -30,8 +52,8 @@ class ConnectorLimits(Record):
 DEFAULT_LIMITS = ConnectorLimits()
 
 
-def timed_out(seconds: float) -> ConnectorError:
-    return ConnectorError(
+def timed_out(seconds: float) -> QueryTimeoutError:
+    return QueryTimeoutError(
         f"The query ran longer than {seconds:g} seconds and was stopped: make it more selective"
     )
 
