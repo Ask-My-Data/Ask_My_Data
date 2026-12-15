@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from askmydata.agents import AgentError, RunContext
+from askmydata.agents import Agent, AgentError, RunContext
 from askmydata.agents.contracts import (
     BusinessDefinition,
     DataContext,
@@ -14,7 +14,14 @@ from askmydata.agents.contracts import (
 )
 from askmydata.agents.sql_analyst import PREVIEW_CHARS, PREVIEW_ROWS, SQLAnalyst
 from askmydata.agents.sql_analyst.analyst import analyst_prompt
-from askmydata.connectors import Capabilities, Column, ConnectorLimits, CsvConnector, Table
+from askmydata.connectors import (
+    Capabilities,
+    Column,
+    Connector,
+    ConnectorLimits,
+    CsvConnector,
+    Table,
+)
 from askmydata.connectors.base import DEFAULT_LIMITS
 from askmydata.harness.models import (
     AssistantMessage,
@@ -117,6 +124,18 @@ class Scenario:
         messages, _ = self.model.calls[0]
         [content] = [m.content for m in messages if isinstance(m, UserMessage)]
         return content
+
+
+def no_source(name: str) -> Connector:
+    raise LookupError(name)
+
+
+def test_the_sql_analyst_is_an_agent() -> None:
+    agent: Agent[SQLAnalystInput, SQLAnalystOutput] = SQLAnalyst(
+        MockAdapter([]), no_source, EventLog()
+    )
+
+    assert agent.name == "sql_analyst"
 
 
 def test_the_chosen_query_is_returned_with_all_its_rows(tmp_path: Path) -> None:
