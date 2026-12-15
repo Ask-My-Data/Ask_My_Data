@@ -4,6 +4,8 @@ Agents reach data only through a `Connector` (`src/askmydata/connectors/base.py`
 `schema()`, `execute(sql)` and `aclose()`. PostgreSQL and CSV files answer with the same records and
 the same table names, so one question works on both sources.
 
+To add a new source, follow the [connector guide](connector-guide.md).
+
 ## Common rules
 
 - Tables are named `schema.table` (`ecommerce.orders`), as in `data/<dataset>/schema.sql`.
@@ -42,6 +44,10 @@ Both connectors take one `ConnectorLimits` (`src/askmydata/connectors/base.py`):
 limits = ConnectorLimits(query_timeout=10, max_rows=200)
 connector = await PostgresConnector.open(limits=limits)
 ```
+
+`connector.capabilities` gives the model what it must know to write a query the source accepts:
+`dialect`, `supports_joins`, and the limits `max_rows`, `max_result_chars` and `query_timeout`
+(`Capabilities.of(dialect, limits)`).
 
 The PostgreSQL read-only account also has its own limits, set by
 `docker/postgres/initdb/20-create-reader.sh` and checked by `check-roles.sh`: at most 20

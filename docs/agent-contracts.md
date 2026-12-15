@@ -22,7 +22,8 @@ Contracts define what each agent receives and returns. They are in
 4. **An output is always complete.** Otherwise, the agent raises `AgentError`, for example when
    it reaches a limit, its model call fails (`LLMError`) or its answer is still invalid after one
    correction attempt. A correction is a new turn with its own loop limits; the number of
-   corrections is bounded (`MAX_CORRECTIONS` in `agents/supervisor/structured.py` for the planner and the synthesizer).
+   corrections is bounded (`MAX_CORRECTIONS` in `agents/supervisor/structured.py`, shared by
+   the planner, the synthesizer and the validator).
 5. **An empty result is not an error.** Discovery can find no tables, and a query can return no
    rows.
 
@@ -91,6 +92,7 @@ Finds the tables, columns, relations and business definitions relevant to a ques
 
 Writes and runs queries for one task, then explains the result of its final query. The
 supervisor can split a question into several tasks and run them at the same time.
+How it runs, its tool and its checks: `docs/sql-analyst.md`.
 
 `feedback` is optional (empty by default). When the validator rejects a result, the supervisor
 runs the task again with the validator's reasons in `feedback` (`docs/supervisor.md`,
@@ -124,7 +126,13 @@ Arbitration). The agent must take them into account in its new query.
       }
     ]
   },
-  "capabilities": {"dialect": "duckdb", "supports_joins": true, "max_rows": 1000}
+  "capabilities": {
+    "dialect": "duckdb",
+    "supports_joins": true,
+    "max_rows": 1000,
+    "max_result_chars": 64000,
+    "query_timeout": 30.0
+  }
 }
 ```
 
@@ -145,6 +153,7 @@ Arbitration). The agent must take them into account in its new query.
 
 Checks that the SQL Analyst's result is consistent with the question, task, schema and business
 definitions. It returns `uncertain` when it cannot decide.
+How it runs and its code checks: `docs/validator.md`.
 
 ### `ValidatorInput`
 

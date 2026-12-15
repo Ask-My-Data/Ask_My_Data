@@ -9,7 +9,13 @@ from pathlib import Path
 
 import pytest
 
-from askmydata.connectors import ConnectorError, ConnectorLimits, CsvConnector, QueryResult
+from askmydata.connectors import (
+    Capabilities,
+    ConnectorError,
+    ConnectorLimits,
+    CsvConnector,
+    QueryResult,
+)
 from askmydata.connectors.base import DEFAULT_LIMITS
 from askmydata.connectors.csv_files import without_paths
 from askmydata.sql import SQLValidationError
@@ -374,3 +380,19 @@ def test_load_errors_do_not_reveal_paths(
 )
 def test_without_paths(message: str, expected: str) -> None:
     assert without_paths(message) == expected
+
+
+def test_capabilities_give_the_limits_of_the_source(numbers: Path) -> None:
+    limits = ConnectorLimits(max_rows=7, max_result_chars=900, query_timeout=4.5)
+
+    async def capabilities(connector: CsvConnector) -> Capabilities:
+        return connector.capabilities
+
+    found = with_source(numbers, capabilities, limits)
+
+    assert (found.dialect, found.max_rows, found.max_result_chars, found.query_timeout) == (
+        "duckdb",
+        7,
+        900,
+        4.5,
+    )
