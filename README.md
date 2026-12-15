@@ -92,6 +92,8 @@ The CI runs three checks on every pull request:
 
 Pre-commit hooks automatically run lint, formatting and type checking on every commit.
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and conventions, [docs/user-guide.md](docs/user-guide.md) to use the tool and [docs/known-limitations.md](docs/known-limitations.md) for its limits.
+
 The CI pipeline (`.github/workflows/ci.yml`) runs on every pull request, including stacked ones whose base is another branch, and on every push to `main`: lint, format check, type check, tests, dependency vulnerability audit, and a start of the Docker stack that checks the datasets are loaded. A pull request cannot be merged until it passes.
 
 Add a dependency: `uv add <package>` (or `uv add --dev <package>` for a development tool). The `uv.lock` file is committed.
