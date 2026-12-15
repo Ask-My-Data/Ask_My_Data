@@ -10,6 +10,7 @@ from pydantic import AwareDatetime, Field, model_validator
 from askmydata.harness.models.base import NonEmptyStr, Record, utc_now
 from askmydata.harness.models.messages import AssistantMessage, Message, Observation, ToolCall
 from askmydata.harness.models.supervisor_events import (
+    AnswerPayload,
     ArbitrationPayload,
     DelegationEndedPayload,
     DelegationStartedPayload,
@@ -72,6 +73,7 @@ EventPayload = Annotated[
     | DelegationEndedPayload
     | StepStatusPayload
     | ArbitrationPayload
+    | AnswerPayload
     | SessionEndedPayload,
     Field(discriminator="type"),
 ]

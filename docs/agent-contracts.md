@@ -22,15 +22,12 @@ Contracts define what each agent receives and returns. They are in
 4. **An output is always complete.** Otherwise, the agent raises `AgentError`, for example when
    it reaches a limit, its model call fails (`LLMError`) or its answer is still invalid after one
    correction attempt. A correction is a new turn with its own loop limits; the number of
-   corrections is bounded (`MAX_CORRECTIONS` for the planner).
+   corrections is bounded (`MAX_CORRECTIONS` in `agents/supervisor/structured.py` for the planner and the synthesizer).
 5. **An empty result is not an error.** Discovery can find no tables, and a query can return no
    rows.
 
 Token usage and intermediate queries are not part of the contracts. They come from the trace
 (#10), which also keeps them when an agent fails.
-
-`QueryResult` cannot show that rows are missing yet. Until this is added (#36), a partial result
-can look complete.
 
 ## Versions
 

@@ -27,6 +27,7 @@ from askmydata.agents.supervisor import (
     ResultRejectedError,
     StepFailedError,
     StepOutput,
+    SubTask,
 )
 from askmydata.agents.supervisor.delegation import merge_contexts
 from askmydata.connectors import Capabilities, Column, QueryResult, Table
@@ -689,6 +690,28 @@ def test_a_run_always_terminates_within_its_limits(tmp_path: Path) -> None:
     assert len(reruns) <= limits.max_retries
     assert len(scenario.team.inputs("validator")) <= 2 * limits.max_validation_rounds
     assert not {"pending", "running"} & set(scenario.final_statuses().values())
+
+
+def test_a_validator_checking_two_results_fails_its_step_explicitly(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path)
+    # Built without the plan rules, as if they had changed or been bypassed.
+    plan = Plan.model_construct(
+        steps=tuple(
+            SubTask.model_validate(item)
+            for item in (
+                step("t1", "discovery", "Find the orders table."),
+                step("t2", "sql_analyst", "Average web order value.", "t1"),
+                step("t3", "sql_analyst", "Average mobile order value.", "t1"),
+                step("t4", "validator", "Check both.", "t2", "t3"),
+            )
+        )
+    )
+
+    with pytest.raises(StepFailedError, match="check exactly one sql_analyst step, not 2"):
+        scenario.run(plan)
+
+    assert scenario.team.inputs("validator") == []
+    assert scenario.decisions() == [("t4", "input_error", "fail", None, None)]
 
 
 # --- Depth limit ---

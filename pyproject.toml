@@ -36,6 +36,12 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "S", "N"]
 strict = true
 plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
+mypy_path = "src"
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = ["sentence_transformers"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -49,3 +55,15 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+embeddings = [
+    "sentence-transformers>=5",
+    "torch>=2.9",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

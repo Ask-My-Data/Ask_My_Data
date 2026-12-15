@@ -1,6 +1,8 @@
 import os
 import re
+import socket
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 
@@ -25,3 +27,16 @@ def dataset_tables() -> list[str]:
     """Qualified names of `data/*/schema.sql`: every source must expose exactly these."""
     schemas = "".join(path.read_text() for path in Path("data").glob("*/schema.sql"))
     return sorted(re.findall(r"CREATE TABLE (\w+\.\w+)", schemas))
+
+
+def _no_network(*args: object, **kwargs: object) -> NoReturn:
+    raise AssertionError("this test must not use the network")
+
+
+@pytest.fixture
+def offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Any attempt to open a connection fails the test. Acceptance tests use it on every test."""
+    monkeypatch.setattr(socket.socket, "connect", _no_network)
+    monkeypatch.setattr(socket.socket, "connect_ex", _no_network)
+    monkeypatch.setattr(socket, "create_connection", _no_network)
+    monkeypatch.setattr(socket, "getaddrinfo", _no_network)
