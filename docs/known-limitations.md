@@ -4,14 +4,14 @@ Limits of the system that are known and accepted for now. Each one says where it
 what would remove it. Keep this list up to date: add a limitation when you find or accept one,
 and delete it (in the same pull request) when it is fixed.
 
-**State of this list:** updated on 2026-12-09, from the documents and ADRs in `main` at that date.
+**State of this list:** updated on 2026-12-15, from the documents and ADRs in `main` at that date.
 Check the status of the linked issues before relying on a line.
 
 ## Product
 
 | Limitation | Detail | Removed by |
 |---|---|---|
-| Only part of the system is built | The harness, connectors, SQL validation and agent contracts exist. The supervisor is in progress (planning and delegation are merged). The three agents, RAG, the backend API and the Web app are not merged. The CLI only has `version`. | #13–#15, #18–#20, #39–#48, #53–#58 |
+| Only part of the system is built | The harness, connectors, SQL validation and agent contracts exist, and so do the supervisor (planning, delegation, arbitration, synthesis) and the technical RAG (schema metadata, indexing, hybrid search). The Validator is in review. Discovery, the SQL Analyst, the business RAG, the backend API and the Web app are not merged. The CLI only has `version`. | #18, #19, #20, #42–#48, #53–#58 |
 | No authentication | The API is meant to listen on `127.0.0.1` only. Exposing it on a network needs authentication and a new decision (ADR 0007). | A new issue |
 | One model provider | Only Gemini is implemented. Other providers are planned for the benchmark baselines only. | #70 |
 | Questions and data leave the machine | Gemini is a hosted service: the question, the schema and the rows shown to the model are sent to it. Limits on rows shown to the model reduce this. | #19, #36 |
@@ -41,7 +41,7 @@ From [connectors.md](connectors.md).
 | DuckDB interruption is late | DuckDB checks for interruption between steps, so a query can stop well after `query_timeout`. | n/a |
 | Reader account limits | The read-only account allows at most 20 connections and 1 GB of temporary files per connection. An existing database volume needs the `ALTER ROLE` commands of `connectors.md`. | n/a |
 | CSV data is read once | A file changed after the source opens is seen only after reopening. | n/a |
-| CSV tables have no keys | The CSV source has no primary or foreign keys: the schema cannot show relations. | n/a |
+| CSV keys come from `schema.sql` | CSV files have no keys of their own: they are read from the dataset's `schema.sql` (#39). Without that file, a CSV table has no keys. | n/a |
 | Types with no JSON form | PostgreSQL `money`, `point`, `xml` arrive as text. | n/a |
 | Infinite dates | `'infinity'::date` fails on PostgreSQL (`date too large`) and returns `9999-12-31` on DuckDB. | n/a |
 | One DuckDB connection per file | DuckDB shares one database object per file in a process: a source is opened once. | n/a |

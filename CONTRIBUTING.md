@@ -40,7 +40,8 @@ they differ.
 2. **Create a branch from an up-to-date `main`**, named `<type>/<issue number>-<short-name>`, for
    example `feat/12-supervisor-plan`, `fix/12-system-prompt-from-code` or `docs/4-architecture`.
 3. **Work in small commits.** Pre-commit runs ruff and mypy on every commit.
-4. **Open a pull request into `main`** (see below) and ask a teammate to review it.
+4. **Open a pull request** (into `main`, or into another feature branch when you stack
+   changes) (see below) and ask a teammate to review it.
 5. **Fix the review comments**, push, and wait for the CI to be green.
 6. **Merge after approval.** Nobody merges their own pull request without a review. Close the
    issue with `Closes #<number>` in the description, and tick its DoD.
@@ -81,7 +82,7 @@ Every issue has the same standard DoD, in addition to its own:
 - [ ] Relevant documentation updated (README, `docs/`, or an ADR if a design decision was made)
 - [ ] No secrets or real personal data committed
 
-The CI runs on every pull request to `main`:
+The CI runs on every pull request, including stacked ones:
 
 | Job | Checks |
 |---|---|
