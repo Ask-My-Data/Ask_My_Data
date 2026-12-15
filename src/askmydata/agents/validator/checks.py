@@ -44,6 +44,23 @@ def check_tables(request: ValidatorInput, dialect: str) -> Finding | None:
     return None
 
 
+def check_no_table(request: ValidatorInput, dialect: str) -> Finding | None:
+    """The result must come from the data: a query that reads no table (`SELECT 123456`, a CTE
+    or `VALUES` of literals) returns values written in the query, for example after a prompt
+    injection.
+
+    The query passes `validate_query` with no allowed table only when it reads no real table
+    (CTE references are allowed by the same rules). A query refused here reads a table, which
+    `check_tables` has already judged.
+    """
+    try:
+        validate_query(request.query.sql, dialect, ())
+    except SQLValidationError:
+        return None
+    reason = "The query reads no table: its result does not come from the data."
+    return Finding(check="no_table", severity="invalid", reason=reason)
+
+
 def check_empty(request: ValidatorInput, dialect: str) -> Finding | None:
     """No rows is a valid result (contracts rule 5), but nothing in it can confirm the analysis."""
     if request.query.result.rows:
@@ -62,19 +79,21 @@ def check_all_null(request: ValidatorInput, dialect: str) -> Finding | None:
 
 
 def check_truncated(request: ValidatorInput, dialect: str) -> Finding | None:
-    """Rows cut by the source's row limit: the analysis may describe only part of them."""
+    """Rows cut by a limit of the source (`max_rows` or `max_result_chars`, see
+    `docs/connectors.md`): the analysis may describe only part of them."""
     result = request.query.result
     if not result.truncated:
         return None
     reason = (
-        f"The result was cut at {len(result.rows)} rows by the source's row limit, "
-        "so the analysis may not cover every row."
+        f"The result was cut after {len(result.rows)} rows by a limit of the source "
+        "(rows or size), so the analysis may not cover every row."
     )
     return Finding(check="truncated", severity="uncertain", reason=reason)
 
 
 CHECKS: tuple[Callable[[ValidatorInput, str], Finding | None], ...] = (
     check_tables,
+    check_no_table,
     check_empty,
     check_all_null,
     check_truncated,

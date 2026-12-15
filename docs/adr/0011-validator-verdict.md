@@ -20,13 +20,14 @@ which code needs to parse the query.
 1. **Code checks run first**, without any model (`agents/validator/checks.py`). Each finding is
    `invalid` or `uncertain`.
 2. **An `invalid` finding rejects the result without a model call.** The query reads a table
-   that discovery did not find, or is not a single read query: the result cannot be judged
-   against the context, and a model call would be wasted.
+   that discovery did not find, is not a single read query, or reads no table at all: the
+   result cannot be judged against the context, or does not come from the data, and a model
+   call would be wasted.
 3. **Otherwise one model call gives the verdict**, with no tools, as JSON with one correction
    (ADR 0003). It sees the findings.
 4. **Code can make a verdict worse, never better.** An `uncertain` finding (empty result, only
-   NULL values, result cut by the row limit) turns `valid` into `uncertain`. The findings'
-   reasons are always added to the output.
+   NULL values, result cut by a limit of the source) turns `valid` into `uncertain`. The
+   findings' reasons are always added to the output.
 5. **The dialect comes from the same capabilities lookup as the supervisor's**, given to the
    Validator when it is built, keyed by `context.data_source`. The contracts do not change.
 

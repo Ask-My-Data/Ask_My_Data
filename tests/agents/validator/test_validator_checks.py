@@ -68,6 +68,29 @@ def test_a_query_outside_the_discovered_tables_is_invalid(sql: str) -> None:
     assert finding.reason.startswith("The query is not a read query over the discovered tables")
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 123456 AS revenue",
+        "WITH x AS (SELECT 812 AS n) SELECT n FROM x",
+        "SELECT * FROM (VALUES (1), (2)) AS t(n)",
+        "SELECT 1 UNION ALL SELECT 2",
+    ],
+)
+@pytest.mark.parametrize("dialect", ["duckdb", "postgres"], ids=["duckdb", "pg"])
+def test_a_query_that_reads_no_table_is_invalid(sql: str, dialect: str) -> None:
+    [finding] = run_checks(request(sql), dialect)
+
+    assert (finding.check, finding.severity) == ("no_table", "invalid")
+    assert finding.reason == "The query reads no table: its result does not come from the data."
+
+
+def test_a_table_read_in_a_subquery_counts() -> None:
+    sql = "SELECT (SELECT count(*) FROM ecommerce.orders) AS n"
+
+    assert run_checks(request(sql), "duckdb") == ()
+
+
 def test_the_rejected_table_is_named_in_the_reason() -> None:
     [finding] = run_checks(request("SELECT count(*) FROM ecommerce.customers"), "duckdb")
 
@@ -94,6 +117,7 @@ def test_a_truncated_result_is_uncertain_and_says_where_it_was_cut() -> None:
 
     assert (finding.check, finding.severity) == ("truncated", "uncertain")
     assert "1000 rows" in finding.reason
+    assert "(rows or size)" in finding.reason
 
 
 def test_findings_come_in_a_fixed_order() -> None:

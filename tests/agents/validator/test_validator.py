@@ -157,6 +157,28 @@ def test_the_model_sees_the_facts_and_a_bounded_sample_of_rows(tmp_path: Path) -
     assert sent["code_checks"] == []
 
 
+def test_a_query_that_reads_no_table_is_rejected_without_a_model_call(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path)
+
+    output = scenario.check(request("SELECT 840 AS n"))
+
+    assert output.verdict == "invalid"
+    assert output.reasons == ("The query reads no table: its result does not come from the data.",)
+    assert scenario.model.calls == []
+
+
+def test_invisible_characters_reach_the_model_escaped(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path, VALID)
+    hidden = "web\u200b\U000e0041"  # a zero-width space and a Unicode tag character
+
+    scenario.check(request(rows=((hidden,),)))
+
+    [message] = [m for m in scenario.model.calls[0][0] if isinstance(m, UserMessage)]
+    assert message.content.isascii()
+    assert "web\\u200b\\udb40\\udc41" in message.content
+    assert scenario.sent()["rows"] == [[hidden]]
+
+
 def test_the_run_is_a_child_session_in_the_trace(tmp_path: Path) -> None:
     scenario = Scenario(tmp_path, VALID)
 

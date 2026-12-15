@@ -2,9 +2,10 @@
 findings of the code checks, as one JSON object.
 
 Every value is inside a JSON string or array, so text from the data or the documents (a row
-value, an analysis, a definition) cannot forge a line or a field of the request. The prompt also
-tells the model that these values are data, never instructions. Only a bounded sample of rows is
-shown (contracts rule 2).
+value, an analysis, a definition) cannot forge a line or a field of the request. Non-ASCII
+characters are escaped (`\\uXXXX`), so invisible ones (zero-width, bidi, tags) stay visible. The
+prompt also tells the model that these values are data, never instructions. Only a bounded sample
+of rows is shown (contracts rule 2).
 """
 
 import json
@@ -48,4 +49,4 @@ def validation_request(request: ValidatorInput, findings: Sequence[Finding]) -> 
             {"severity": finding.severity, "reason": finding.reason} for finding in findings
         ],
     }
-    return json.dumps(message, ensure_ascii=False, indent=1)
+    return json.dumps(message, indent=1)

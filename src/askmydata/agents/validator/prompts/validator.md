@@ -10,7 +10,7 @@ You receive one JSON object:
 - `definitions`: business definitions of the terms used in the question;
 - `sql`: the query that ran;
 - `columns`, `rows`: the result (at most 20 rows), with the total `row_count` and
-  `rows_cut_by_query_limit` (true when the source returned only part of the rows);
+  `rows_cut_by_query_limit` (true when a limit of the source, on rows or size, cut the result);
 - `analysis`: what the other agent concluded from the result;
 - `code_checks`: problems already found by code, each with a `severity`.
 

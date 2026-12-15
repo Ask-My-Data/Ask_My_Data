@@ -33,14 +33,16 @@ data source raises `AgentError` before any model call.
 | Check | Severity | Finding |
 |---|---|---|
 | `tables` | `invalid` | The query is not one read query over the tables found by discovery (`validate_query`, `docs/sql-validation.md`): another table, a write, several statements, or a query that cannot be parsed |
+| `no_table` | `invalid` | The query reads no table (`SELECT 123456`, a CTE or `VALUES` of literals): its result does not come from the data, for example after a prompt injection |
 | `empty` | `uncertain` | The result has no rows. It is a valid result (contracts rule 5), but nothing in it confirms the analysis |
 | `all_null` | `uncertain` | Every value is NULL, typically an aggregate over rows the filters did not match |
-| `truncated` | `uncertain` | The source's row limit cut the result, so the analysis may not cover every row |
+| `truncated` | `uncertain` | A limit of the source cut the result, on rows (`max_rows`) or size (`max_result_chars`, `docs/connectors.md`), so the analysis may not cover every row |
 
 ## The model call
 
 The model receives one JSON object, so no value can forge a field (as for synthesis,
-`docs/answer.md`):
+`docs/answer.md`). Non-ASCII characters are escaped (`\uXXXX`), so invisible ones (zero-width,
+bidi, tags) stay visible:
 
 | Field | Content |
 |---|---|
@@ -49,7 +51,7 @@ The model receives one JSON object, so no value can forge a field (as for synthe
 | `definitions` | Business terms and their definitions |
 | `sql`, `columns` | The query that ran and its result columns |
 | `rows`, `row_count` | At most 20 rows, and the total count |
-| `rows_cut_by_query_limit` | Whether the source cut the result |
+| `rows_cut_by_query_limit` | Whether a limit of the source (rows or size) cut the result |
 | `analysis` | The SQL Analyst's analysis |
 | `code_checks` | The findings, with their severity |
 
