@@ -21,6 +21,7 @@ from typing import Self
 
 from pydantic import Field, model_validator
 
+from askmydata.errors import AskMyDataError
 from askmydata.harness.models import (
     AssistantMessage,
     Message,
@@ -59,8 +60,11 @@ class ContextLimits(Record):
         return self
 
 
-class ContextExhaustedError(Exception):
+class ContextExhaustedError(AskMyDataError):
     """Even the messages that are always kept do not fit the budget."""
+
+    code = "context_exhausted"
+    user_message = "The conversation no longer fits the model's context. Start a new session."
 
 
 def estimate_tokens(item: Record) -> int:

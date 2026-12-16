@@ -1,7 +1,8 @@
 # Tool registry
 
 The tool registry declares the tools an agent can call, then validates and runs the calls the
-model requests. It is in `src/askmydata/harness/tools.py`. The agent loop sends the tool
+model requests. It is in `src/askmydata/harness/tools/` (`registry.py`, and `errors.py` for its
+error types). The agent loop sends the tool
 declarations to the model on every turn and runs each requested call through the registry.
 
 ## Declaring a tool
@@ -16,6 +17,7 @@ A tool has:
 | `output` | `Record` model of the result. Fields it does not declare are refused. |
 | `permission` | Only `read_data` exists. |
 | `run` | Async function taking `params` and returning `output`. |
+| `max_output_chars` | Size cap of the output as JSON. Optional: 32,000 characters (`DEFAULT_MAX_OUTPUT_CHARS`), about 8,000 tokens. |
 
 ```python
 class CountParams(Record):
@@ -45,7 +47,7 @@ registry = ToolRegistry(
 ```
 
 Registration fails with `ValueError` for an invalid or duplicate name, an empty description, a
-permission other than `read_data`, or models that are not `Record`. Register tools when the
+permission other than `read_data`, models that are not `Record`, or a `max_output_chars` below 1. Register tools when the
 registry is created: it is shared by every session that uses it.
 
 Only tools that read data sources are allowed: no tool can write data or touch the file system,
@@ -56,15 +58,17 @@ actually does is checked in code review.
 
 `ToolRegistry.run(call)` never raises. It returns a `ToolCallPayload`: the call, its
 `Observation` and its duration. Every failure becomes an `error` observation, which the loop sends
-back to the model so it can correct its call.
+back to the model so it can correct its call. The observation's `error_code` types the failure
+for the trace and the benchmark; it is not sent to the model ([errors.md](errors.md)).
 
-| Case | Observation error |
-|---|---|
-| Unknown tool | `Unknown tool 'x'. Available tools: a, b` |
-| Invalid arguments (missing, wrong type, unknown field) | `Invalid arguments for 'x': <field>: <reason>`. The tool does not run. |
-| The tool raises `ToolError` or `ConnectorError` | The exception message |
-| The tool raises any other exception | `Tool 'x' failed because of an internal error`. The exception is logged. |
-| The output does not match the `output` model or cannot become JSON | `Tool 'x' returned an invalid output`. The details are logged. |
+| Case | Observation error | `error_code` |
+|---|---|---|
+| Unknown tool | `Unknown tool 'x'. Available tools: a, b` | `unknown_tool` |
+| Invalid arguments (missing, wrong type, unknown field) | `Invalid arguments for 'x': <field>: <reason>`. The tool does not run. | `invalid_arguments` |
+| The tool raises `ToolError`, `ConnectorError` or `SQLValidationError` | The exception message | the error's code (`tool_error`, `source_error`, `query_timeout`, `sql_refused`…) |
+| The tool raises any other exception | `Tool 'x' failed because of an internal error`. The exception is logged. | `internal_error` |
+| The output does not match the `output` model or cannot become JSON | `Tool 'x' returned an invalid output`. The details are logged. | `internal_error` |
+| The output as JSON is longer than `max_output_chars` | `The output of 'x' has N characters, over the limit of M: ask for less data (…)`. Never truncated. | `tool_output_too_large` |
 
 Names and fields written by the model are cut to 64 characters when they are sent back, so a
 call cannot flood the conversation.
@@ -75,7 +79,11 @@ already, and stored as JSON in the observation.
 ## What tools must do
 
 - Raise `ToolError` for failures the model can fix, with a message that helps it: for example the
-  known table names. Connectors raise `ConnectorError`, which is handled the same way. These
+  known table names. Connectors raise `ConnectorError` and SQL validation `SQLValidationError`,
+  which are handled the same way.
+- Keep outputs small: a result over `max_output_chars` is refused, because the latest tool
+  results are never trimmed from the context (ADR 0002). Raise the cap for one tool only if its
+  outputs are known to stay well inside the context budget. These
   messages are sent to the model and stored in the trace, so they must not contain secrets or
   connection settings.
 - Treat every other exception as a bug: its message and the invalid outputs stay in the logs,

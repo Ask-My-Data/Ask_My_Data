@@ -20,9 +20,12 @@ To add a new source, follow the [connector guide](connector-guide.md).
   DuckDB `PIVOT` builds them from the data. Column names alone, or a single row, longer than
   `max_result_chars` raise `ConnectorError`: the model must aggregate or select fewer columns.
 - A query running longer than `query_timeout` is stopped in the database, not only waited for,
-  and raises `ConnectorError` ("ran longer than N seconds").
-- Any other failure raises `ConnectorError`. Its message is sent to the model and stored in
-  traces: it never contains absolute paths or connection settings.
+  and raises `QueryTimeoutError` ("ran longer than N seconds").
+- A source that cannot be reached, or a pool with no free connection in time, raises
+  `SourceUnavailableError`: the only connector error a new attempt can fix as is.
+- Any other failure raises `ConnectorError`, the base of both. Its message is sent to the model
+  and stored in traces: it never contains absolute paths or connection settings. Codes and
+  retry rules: [errors.md](errors.md).
 
 ## Limits
 

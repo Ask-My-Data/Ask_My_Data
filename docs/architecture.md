@@ -122,7 +122,7 @@ Two rules shape the whole design:
 | Agents | Discovery (finds relevant tables and definitions), SQL Analyst (writes and runs SQL), Validator (checks the result). Each has a typed input and output. | `agents/` | [agent-contracts.md](agent-contracts.md) |
 | Harness | Runs the loop *model → tool calls → observations* with limits, keeps sessions and the context window, and records traces. | `harness/` | [ADR 0001](adr/0001-harness-data-models.md), [ADR 0002](adr/0002-sessions-and-context-window.md), [traces.md](traces.md) |
 | LLM adapter | One interface for chat and tool calling. Gemini adapter calls the HTTP API directly. A mock adapter replays scripted answers for tests. | `llm/` | [ADR 0005](adr/0005-custom-harness-and-gemini-adapter.md) |
-| Tools | Declared with a name, parameter and output models and a permission, then validated and run by the registry. | `harness/tools.py` | [tool-registry.md](tool-registry.md) |
+| Tools | Declared with a name, parameter and output models and a permission, then validated and run by the registry. | `harness/tools/` | [tool-registry.md](tool-registry.md), [errors.md](errors.md) |
 | RAG | Indexes schema metadata and business documentation, then retrieves passages with their source. Never indexes table rows. | `rag/` | [ADR 0006](adr/0006-pgvector-as-vector-store.md) |
 | Connectors | One interface (`schema()`, `execute(sql)`, `capabilities`) over PostgreSQL and CSV files. | `connectors/` | [ADR 0008](adr/0008-connectors-and-layered-read-only-access.md), [connectors.md](connectors.md) |
 | SQL policy | Parses every query and refuses what is not a single read of an allowed table. | `sql/` | [sql-validation.md](sql-validation.md) |

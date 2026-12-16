@@ -15,7 +15,13 @@ from askmydata.harness.models import (
     ToolSpec,
     UserMessage,
 )
-from askmydata.llm import LLMError, LLMResponse
+from askmydata.llm import (
+    LLMConfigError,
+    LLMError,
+    LLMResponse,
+    LLMResponseError,
+    LLMUnavailableError,
+)
 from askmydata.llm.gemini import GeminiAdapter, build_request
 
 TOOL_CALL_STEPS: list[dict[str, Any]] = [
@@ -257,3 +263,60 @@ def test_malformed_responses_are_described_without_their_content() -> None:
         complete(200, {**TOOL_CALL_ANSWER, "steps": steps})
 
     assert "example.com" not in str(caught.value)
+
+
+# --- Error types (docs/errors.md) ---
+
+
+@pytest.mark.parametrize(
+    ("status", "error_type"),
+    [
+        (429, LLMUnavailableError),
+        (500, LLMUnavailableError),
+        (503, LLMUnavailableError),
+        (401, LLMConfigError),
+        (403, LLMConfigError),
+        (404, LLMConfigError),
+        (400, LLMError),
+    ],
+)
+def test_http_errors_are_typed_by_status(status: int, error_type: type[LLMError]) -> None:
+    with pytest.raises(LLMError) as caught:
+        complete(status, {"error": {"message": "nope"}})
+
+    assert type(caught.value) is error_type
+
+
+def test_only_overload_and_network_errors_are_retryable() -> None:
+    assert LLMUnavailableError.retryable and LLMResponseError.retryable
+    assert not LLMConfigError.retryable and not LLMError.retryable
+
+
+def test_network_errors_are_unavailable() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no route")
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    with pytest.raises(LLMUnavailableError):
+        asyncio.run(GeminiAdapter(api_key="test-key", client=client).complete(QUESTION))
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"status": "incomplete", "steps": []},
+        {"status": "completed", "steps": [], "usage": {}},
+        {"status": "completed"},
+    ],
+)
+def test_unusable_replies_are_response_errors(payload: dict[str, Any]) -> None:
+    with pytest.raises(LLMResponseError):
+        complete(200, payload)
+
+
+def test_missing_or_invalid_keys_are_config_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    with pytest.raises(LLMConfigError):
+        GeminiAdapter.from_env()
+    with pytest.raises(LLMConfigError):
+        GeminiAdapter(api_key="secret\nkey")

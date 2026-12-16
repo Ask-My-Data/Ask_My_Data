@@ -11,6 +11,7 @@ from collections.abc import Callable
 from pydantic import BaseModel, ValidationError
 
 from askmydata.agents.base import AgentError
+from askmydata.errors import AskMyDataError
 from askmydata.harness.loop import AgentLoop
 from askmydata.harness.models import AssistantMessage, ErrorPayload, SessionState
 from askmydata.harness.trace import EventLog
@@ -25,8 +26,12 @@ MAX_ERROR_MESSAGE = 500
 FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL)
 
 
-class InvalidReplyError(ValueError):
+class InvalidReplyError(AskMyDataError, ValueError):
     """The model's reply does not follow the expected format. The message lists every problem."""
+
+    code = "invalid_reply"
+    retryable = True
+    user_message = "The language model's reply did not follow the expected format."
 
 
 def read_json[T: BaseModel](
@@ -63,7 +68,9 @@ async def ask_json[T](
             return parse(reply)
         except InvalidReplyError as error:
             message = str(error)[:MAX_ERROR_MESSAGE]
-            rejected = ErrorPayload(error_type=type(error).__name__, message=message)
+            rejected = ErrorPayload(
+                error_type=type(error).__name__, message=message, code=error.code
+            )
             trace.record(state.id, loop.agent, rejected)
             if corrections == MAX_CORRECTIONS:
                 raise AgentError(f"no valid {what} after correction: {message}") from error

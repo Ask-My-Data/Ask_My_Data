@@ -18,6 +18,10 @@ from askmydata.connectors import Table
 class SynthesisError(AgentError):
     """The outputs of the plan cannot be turned into an answer."""
 
+    code = "synthesis_failed"
+    retryable = False
+    user_message = "The results could not be turned into an answer."
+
 
 def collect_results(plan: Plan, outputs: Mapping[str, StepOutput]) -> tuple[AnswerResult, ...]:
     """One result per `sql_analyst` step, in plan order, with the verdict of its validator.

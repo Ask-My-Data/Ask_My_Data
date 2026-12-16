@@ -10,6 +10,8 @@ from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
 
+from askmydata.errors import error_code
+from askmydata.harness.context import ContextExhaustedError
 from askmydata.harness.models import ErrorPayload, Event, EventPayload
 from askmydata.llm import LLMError
 from askmydata.private_files import private_dir
@@ -63,14 +65,15 @@ class EventLog:
 
 
 def error_payload(error: Exception) -> ErrorPayload:
-    """Only LLM adapter messages are kept, shortened: they are written by the adapters.
+    """The error's type and code. Only messages written by our own code are kept, shortened:
+    those of the LLM adapters and of `ContextExhaustedError` (token counts only).
 
-    Any other exception may quote data or driver messages, so only its type is recorded.
+    Any other exception may quote data or driver messages, so its message is not recorded.
     """
     message = ""
-    if isinstance(error, LLMError):
+    if isinstance(error, LLMError | ContextExhaustedError):
         try:
             message = str(error)[:MAX_ERROR_MESSAGE]
         except Exception:
             message = ""
-    return ErrorPayload(error_type=type(error).__name__, message=message)
+    return ErrorPayload(error_type=type(error).__name__, message=message, code=error_code(error))

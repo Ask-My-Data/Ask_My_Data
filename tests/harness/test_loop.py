@@ -477,7 +477,9 @@ def test_llm_errors_are_recorded_with_their_message() -> None:
     recorded = [event.payload for event in events(loop, state)]
     assert [payload.type for payload in recorded] == ["session_started", "error", "session_ended"]
     assert recorded[1] == ErrorPayload(
-        error_type="LLMError", message="Mock adapter has no scripted response left"
+        error_type="LLMError",
+        message="Mock adapter has no scripted response left",
+        code="llm_error",
     )
     assert recorded[2] == SessionEndedPayload(stop_reason="error", iterations=1)
 
@@ -495,7 +497,9 @@ def test_other_errors_are_recorded_without_their_message() -> None:
     with pytest.raises(RuntimeError):
         asyncio.run(loop.run(state))
 
-    assert events(loop, state)[1].payload == ErrorPayload(error_type="RuntimeError", message="")
+    assert events(loop, state)[1].payload == ErrorPayload(
+        error_type="RuntimeError", message="", code="internal_error"
+    )
     assert "alice" not in trace_text(state)
 
 

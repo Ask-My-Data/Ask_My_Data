@@ -1,6 +1,7 @@
 """Tool registry: declares the tools an agent can call, then validates and runs its calls.
 
-A call never raises: every failure becomes an `error` observation sent back to the model.
+A call never raises: every failure becomes an `error` observation sent back to the model, typed
+by the code of its error (`errors.py`, `docs/errors.md`).
 """
 
 from __future__ import annotations
@@ -12,10 +13,17 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, JsonValue, ValidationError
 
-from askmydata.connectors.base import ConnectorError
 from askmydata.harness.models import Observation, Record, ToolCall, ToolCallPayload, ToolSpec
+from askmydata.harness.tools.errors import (
+    DEFAULT_MAX_OUTPUT_CHARS,
+    PASSED_ON,
+    InvalidArgumentsError,
+    ToolInternalError,
+    ToolOutputTooLargeError,
+    UnknownToolError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -26,10 +34,6 @@ NAME_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 MAX_ECHO_LENGTH = 64
 
 
-class ToolError(Exception):
-    """An expected tool failure. Its message is sent to the model and stored in the trace."""
-
-
 @dataclass(frozen=True)
 class Tool[ParamsT: Record, OutputT: Record]:
     name: str
@@ -38,6 +42,7 @@ class Tool[ParamsT: Record, OutputT: Record]:
     output: type[OutputT]
     permission: Permission
     run: Callable[[ParamsT], Awaitable[OutputT]]
+    max_output_chars: int = DEFAULT_MAX_OUTPUT_CHARS
 
 
 class ToolRegistry:
@@ -59,6 +64,8 @@ class ToolRegistry:
             raise ValueError(f"Tool {tool.name} needs a description")
         if not (issubclass(tool.params, Record) and issubclass(tool.output, Record)):
             raise ValueError(f"Tool {tool.name} must use Record models for params and output")
+        if tool.max_output_chars < 1:
+            raise ValueError(f"Tool {tool.name} needs a positive max_output_chars")
         self._tools[tool.name] = tool
 
     def specs(self) -> list[ToolSpec]:
@@ -78,38 +85,65 @@ class ToolRegistry:
         return ToolCallPayload(call=call, observation=observation, duration_ms=duration_ms)
 
     async def _execute(self, call: ToolCall) -> Observation:
+        try:
+            output = await self._call(call)
+        except PASSED_ON as error:
+            return Observation(
+                call_id=call.id,
+                tool_name=call.name,
+                status="error",
+                error=_message(error) or f"Tool {call.name!r} failed",
+                error_code=error.code,
+            )
+        return Observation(call_id=call.id, tool_name=call.name, status="ok", output=output)
+
+    async def _call(self, call: ToolCall) -> JsonValue:
+        """The checked output of the call as JSON, or one of the `PASSED_ON` errors."""
         tool = self._tools.get(call.name)
         if tool is None:
             available = ", ".join(self._tools) or "none"
-            return _error(call, f"Unknown tool {_echo(call.name)!r}. Available tools: {available}")
+            raise UnknownToolError(
+                f"Unknown tool {_echo(call.name)!r}. Available tools: {available}"
+            )
 
         try:
             params = tool.params.model_validate(call.arguments)
         except ValidationError as error:
-            return _error(call, f"Invalid arguments for {call.name!r}: {_describe(error)}")
-        except Exception:
+            raise InvalidArgumentsError(
+                f"Invalid arguments for {call.name!r}: {_describe(error)}"
+            ) from None
+        except Exception as error:
             logger.exception("Tool %s: argument validation failed", call.name)
-            return _error(call, f"Tool {call.name!r} failed because of an internal error")
+            raise _internal(call) from error
 
         try:
             result = await tool.run(params)
-        except (ToolError, ConnectorError) as error:
-            return _error(call, _message(error) or f"Tool {call.name!r} failed")
-        except Exception:
+        except PASSED_ON:
+            raise
+        except Exception as error:
             logger.exception("Tool %s failed", call.name)
-            return _error(call, f"Tool {call.name!r} failed because of an internal error")
+            raise _internal(call) from error
 
         try:
             data = result.model_dump(warnings=False) if isinstance(result, BaseModel) else result
-            output = tool.output.model_validate(data).model_dump(mode="json")
-            return Observation(call_id=call.id, tool_name=call.name, status="ok", output=output)
-        except Exception:
+            output = tool.output.model_validate(data)
+            size = len(output.model_dump_json())
+            dumped: JsonValue = output.model_dump(mode="json")
+        except Exception as error:
             logger.exception("Tool %s returned an invalid output", call.name)
-            return _error(call, f"Tool {call.name!r} returned an invalid output")
+            raise ToolInternalError(f"Tool {call.name!r} returned an invalid output") from error
+
+        if size > tool.max_output_chars:
+            raise ToolOutputTooLargeError(
+                f"The output of {call.name!r} has {size} characters, over the limit of "
+                f"{tool.max_output_chars}: ask for less data (filter, aggregate or select "
+                "fewer columns)"
+            )
+        return dumped
 
 
-def _error(call: ToolCall, message: str) -> Observation:
-    return Observation(call_id=call.id, tool_name=call.name, status="error", error=message)
+def _internal(call: ToolCall) -> ToolInternalError:
+    return ToolInternalError(f"Tool {call.name!r} failed because of an internal error")
 
 
 def _echo(text: str) -> str:
