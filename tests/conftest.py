@@ -40,3 +40,12 @@ def offline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket.socket, "connect_ex", _no_network)
     monkeypatch.setattr(socket, "create_connection", _no_network)
     monkeypatch.setattr(socket, "getaddrinfo", _no_network)
+
+
+async def _no_wait(seconds: float) -> None:
+    """Retry delays are not waited for in tests; tests of the delays pass their own `sleep`."""
+
+
+@pytest.fixture(autouse=True)
+def no_retry_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("askmydata.harness.retry.wait", _no_wait)

@@ -1,7 +1,8 @@
 """Tool registry: declares the tools an agent can call, then validates and runs its calls.
 
 A call never raises: every failure becomes an `error` observation sent back to the model, typed
-by the code of its error (`errors.py`, `docs/errors.md`).
+by the code of its error (`errors.py`, `docs/errors.md`). A retryable failure can first be run
+again, within the caller's `RetryPolicy` (#23).
 """
 
 from __future__ import annotations
@@ -16,7 +17,9 @@ from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, JsonValue, ValidationError
 
+from askmydata.errors import AskMyDataError
 from askmydata.harness.models import Observation, Record, ToolCall, ToolCallPayload, ToolSpec
+from askmydata.harness.retry import NO_RETRY, OnRetry, RetryPolicy, Sleep, call_with_retries
 from askmydata.harness.tools.errors import (
     DEFAULT_MAX_OUTPUT_CHARS,
     DEFAULT_TOOL_TIMEOUT,
@@ -84,24 +87,29 @@ class ToolRegistry:
             for tool in self._tools.values()
         ]
 
-    async def run(self, call: ToolCall) -> ToolCallPayload:
+    async def run(
+        self,
+        call: ToolCall,
+        retry: RetryPolicy = NO_RETRY,
+        on_retry: OnRetry | None = None,
+        sleep: Sleep | None = None,
+    ) -> ToolCallPayload:
+        """Run `call`, again after each retryable failure within `retry`.
+
+        `on_retry` is told of each failed attempt before the wait. The duration covers every
+        attempt and wait; the observation is the one of the last attempt.
+        """
         start = time.perf_counter()
-        observation = await self._execute(call)
+        try:
+            output = await call_with_retries(lambda: self._call(call), retry, on_retry, sleep)
+        except PASSED_ON as error:
+            observation = _error_observation(call, error)
+        else:
+            observation = Observation(
+                call_id=call.id, tool_name=call.name, status="ok", output=output
+            )
         duration_ms = (time.perf_counter() - start) * 1000
         return ToolCallPayload(call=call, observation=observation, duration_ms=duration_ms)
-
-    async def _execute(self, call: ToolCall) -> Observation:
-        try:
-            output = await self._call(call)
-        except PASSED_ON as error:
-            return Observation(
-                call_id=call.id,
-                tool_name=call.name,
-                status="error",
-                error=_message(error) or f"Tool {call.name!r} failed",
-                error_code=error.code,
-            )
-        return Observation(call_id=call.id, tool_name=call.name, status="ok", output=output)
 
     async def _call(self, call: ToolCall) -> JsonValue:
         """The checked output of the call as JSON, or one of the `PASSED_ON` errors."""
@@ -156,6 +164,17 @@ class ToolRegistry:
                 "fewer columns)"
             )
         return dumped
+
+
+def _error_observation(call: ToolCall, error: AskMyDataError) -> Observation:
+    """The observation of a failed call: one of the `PASSED_ON` errors, typed by its code."""
+    return Observation(
+        call_id=call.id,
+        tool_name=call.name,
+        status="error",
+        error=_message(error) or f"Tool {call.name!r} failed",
+        error_code=error.code,
+    )
 
 
 def _internal(call: ToolCall) -> ToolInternalError:

@@ -61,6 +61,24 @@ class ErrorPayload(Record):
     code: NonEmptyStr | None = None
 
 
+class RetryPayload(Record):
+    """A call failed with a retryable error and will run again after `delay_ms` (#23).
+
+    `attempt` is the attempt that failed, counted from 1. The error is described as in an
+    `error` event: its type, its code, and its message only when our own code wrote it.
+    """
+
+    type: Literal["retry"] = "retry"
+    target: Literal["llm", "tool"]
+    tool_name: NonEmptyStr | None = None
+    attempt: int = Field(ge=1)
+    max_attempts: int = Field(ge=2)
+    error_type: NonEmptyStr
+    code: NonEmptyStr
+    message: str
+    delay_ms: float = Field(ge=0)
+
+
 class SessionEndedPayload(Record):
     type: Literal["session_ended"] = "session_ended"
     stop_reason: StopReason
@@ -72,6 +90,7 @@ EventPayload = Annotated[
     | LLMCallPayload
     | ToolCallPayload
     | ErrorPayload
+    | RetryPayload
     | PlanPayload
     | DelegationStartedPayload
     | DelegationEndedPayload

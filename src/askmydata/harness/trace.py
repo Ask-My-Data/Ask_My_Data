@@ -7,12 +7,13 @@ import os
 import re
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Literal
 
 from pydantic import TypeAdapter, ValidationError
 
 from askmydata.errors import error_code
 from askmydata.harness.context import ContextExhaustedError
-from askmydata.harness.models import ErrorPayload, Event, EventPayload
+from askmydata.harness.models import ErrorPayload, Event, EventPayload, RetryPayload
 from askmydata.llm import LLMError
 from askmydata.private_files import private_dir
 from askmydata.redaction import redact, secret_values
@@ -77,3 +78,25 @@ def error_payload(error: Exception) -> ErrorPayload:
         except Exception:
             message = ""
     return ErrorPayload(error_type=type(error).__name__, message=message, code=error_code(error))
+
+
+def retry_payload(
+    target: Literal["llm", "tool"],
+    attempt: int,
+    max_attempts: int,
+    error: Exception,
+    delay: float,
+    tool_name: str | None = None,
+) -> RetryPayload:
+    """A failed attempt that will run again, its error described as by `error_payload`."""
+    described = error_payload(error)
+    return RetryPayload(
+        target=target,
+        tool_name=tool_name,
+        attempt=attempt,
+        max_attempts=max_attempts,
+        error_type=described.error_type,
+        code=described.code or "error",
+        message=described.message,
+        delay_ms=delay * 1000,
+    )
