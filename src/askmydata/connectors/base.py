@@ -91,16 +91,24 @@ class Capabilities(Record):
     max_rows: PositiveInt
     max_result_chars: PositiveInt = DEFAULT_LIMITS.max_result_chars
     query_timeout: PositiveFloat = DEFAULT_LIMITS.query_timeout
+    execute_timeout: PositiveFloat = DEFAULT_LIMITS.connect_timeout + DEFAULT_LIMITS.query_timeout
+    """The longest one `execute` call can take before the connector stops it by itself, waiting
+    for a connection included: a caller's own timeout must be longer, so the model gets the
+    connector's message rather than a generic timeout."""
 
     @classmethod
-    def of(cls, dialect: str, limits: ConnectorLimits) -> Self:
-        """The capabilities of a source that supports joins and applies `limits`."""
+    def of(cls, dialect: str, limits: ConnectorLimits, grace: float = 0.0) -> Self:
+        """The capabilities of a source that supports joins and applies `limits`.
+
+        `grace`: how long the connector waits after `query_timeout` for the server to stop.
+        """
         return cls(
             dialect=dialect,
             supports_joins=True,
             max_rows=limits.max_rows,
             max_result_chars=limits.max_result_chars,
             query_timeout=limits.query_timeout,
+            execute_timeout=limits.connect_timeout + limits.query_timeout + grace,
         )
 
 

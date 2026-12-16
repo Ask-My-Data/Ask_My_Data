@@ -8,6 +8,9 @@ from askmydata.sql.validation import SQLValidationError
 DEFAULT_MAX_OUTPUT_CHARS = 32_000
 """Default size cap of one tool output, as JSON: about 8,000 tokens (`docs/tool-registry.md`)."""
 
+DEFAULT_TOOL_TIMEOUT = 30.0
+"""Default time, in seconds, one tool call may take before it fails with `ToolTimeoutError`."""
+
 NOT_EXECUTED = "not_executed"
 """Error code of a requested call the loop did not run (budget exhausted or failed run)."""
 
@@ -31,6 +34,14 @@ class ToolOutputTooLargeError(ToolError):
     """The output is over the tool's `max_output_chars`: the model must ask for less data."""
 
     code = "tool_output_too_large"
+
+
+class ToolTimeoutError(ToolError):
+    """The call ran longer than the tool's `timeout` and was stopped. A new call may pass."""
+
+    code = "tool_timeout"
+    retryable = True
+    user_message = "A tool took too long to answer."
 
 
 class ToolInternalError(ToolError):

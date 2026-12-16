@@ -35,7 +35,10 @@ class FailingAdapter:
         self.error = error
 
     async def complete(
-        self, messages: Sequence[Message], tools: Sequence[ToolSpec] = ()
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[ToolSpec] = (),
+        max_output_tokens: int | None = None,
     ) -> LLMResponse:
         raise self.error
 

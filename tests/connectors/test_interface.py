@@ -8,6 +8,7 @@ from askmydata.connectors import (
     Column,
     Connector,
     ConnectorError,
+    ConnectorLimits,
     ForeignKey,
     QueryResult,
     Schema,
@@ -100,3 +101,10 @@ def test_query_result_rejects_nan() -> None:
 def test_capabilities_require_a_positive_row_limit() -> None:
     with pytest.raises(ValidationError):
         Capabilities(dialect="fake", supports_joins=True, max_rows=0)
+
+
+def test_the_execute_timeout_covers_the_connection_wait_the_query_and_the_grace() -> None:
+    limits = ConnectorLimits(connect_timeout=2, query_timeout=7)
+
+    assert Capabilities.of("fake", limits).execute_timeout == 9
+    assert Capabilities.of("fake", limits, grace=1.5).execute_timeout == 10.5

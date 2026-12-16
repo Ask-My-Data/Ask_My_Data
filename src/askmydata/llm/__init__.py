@@ -4,6 +4,7 @@ from askmydata.llm.base import (
     LLMError,
     LLMResponse,
     LLMResponseError,
+    LLMTimeoutError,
     LLMUnavailableError,
 )
 
@@ -13,5 +14,6 @@ __all__ = [
     "LLMError",
     "LLMResponse",
     "LLMResponseError",
+    "LLMTimeoutError",
     "LLMUnavailableError",
 ]

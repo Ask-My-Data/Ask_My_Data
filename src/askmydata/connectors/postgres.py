@@ -81,7 +81,7 @@ class PostgresConnector:
         self._schema = schema
         self._tables = frozenset(table.name for table in schema.tables)
         self._limits = limits
-        self._capabilities = Capabilities.of(DIALECT, limits)
+        self._capabilities = Capabilities.of(DIALECT, limits, grace=SERVER_TIMEOUT_GRACE)
         self._running: set[psycopg.AsyncConnection] = set()
 
     @classmethod

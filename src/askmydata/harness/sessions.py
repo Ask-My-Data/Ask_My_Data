@@ -7,6 +7,7 @@ model. The manager refuses to work on a session that is already in use in this p
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -146,8 +147,8 @@ class SessionManager:
     async def _run(self, state: SessionState) -> SessionState:
         try:
             await self.loop.run(state)
-        except Exception:
-            self.store.save(state)  # the loop has set the "error" stop reason
+        except (Exception, asyncio.CancelledError):
+            self.store.save(state)  # the loop has set the "error" or "cancelled" stop reason
             raise
         self.store.save(state)
         return state

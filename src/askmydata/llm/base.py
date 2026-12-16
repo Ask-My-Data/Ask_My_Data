@@ -42,6 +42,14 @@ class LLMResponseError(LLMError):
     user_message = "The language model returned an unusable reply."
 
 
+class LLMTimeoutError(LLMError):
+    """The model did not answer within the loop's `llm_timeout`. A new call may be faster."""
+
+    code = "llm_timeout"
+    retryable = True
+    user_message = "The language model took too long to answer. Try again in a moment."
+
+
 class LLMResponse(Record):
     message: AssistantMessage
     usage: TokenUsage
@@ -50,5 +58,11 @@ class LLMResponse(Record):
 
 class LLMAdapter(Protocol):
     async def complete(
-        self, messages: Sequence[Message], tools: Sequence[ToolSpec] = ()
-    ) -> LLMResponse: ...
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[ToolSpec] = (),
+        max_output_tokens: int | None = None,
+    ) -> LLMResponse:
+        """The model's reply to `messages`. `max_output_tokens` caps the length of the reply,
+        so it fits the space the context window keeps for it (`ContextLimits`)."""
+        ...

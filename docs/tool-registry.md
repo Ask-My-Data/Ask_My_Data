@@ -18,6 +18,7 @@ A tool has:
 | `permission` | Only `read_data` exists. |
 | `run` | Async function taking `params` and returning `output`. |
 | `max_output_chars` | Size cap of the output as JSON. Optional: 32,000 characters (`DEFAULT_MAX_OUTPUT_CHARS`), about 8,000 tokens. |
+| `timeout` | Seconds a call may run before it is cancelled. Optional: 30 s (`DEFAULT_TOOL_TIMEOUT`). A tool that waits on another timeout (a query) must set a longer one, so the model gets the more precise message ([errors.md](errors.md#timeouts)). |
 
 ```python
 class CountParams(Record):
@@ -47,7 +48,8 @@ registry = ToolRegistry(
 ```
 
 Registration fails with `ValueError` for an invalid or duplicate name, an empty description, a
-permission other than `read_data`, models that are not `Record`, or a `max_output_chars` below 1. Register tools when the
+permission other than `read_data`, models that are not `Record`, a `max_output_chars` below 1, or a `timeout` that is not
+positive. Register tools when the
 registry is created: it is shared by every session that uses it.
 
 Only tools that read data sources are allowed: no tool can write data or touch the file system,
@@ -66,7 +68,8 @@ for the trace and the benchmark; it is not sent to the model ([errors.md](errors
 | Unknown tool | `Unknown tool 'x'. Available tools: a, b` | `unknown_tool` |
 | Invalid arguments (missing, wrong type, unknown field) | `Invalid arguments for 'x': <field>: <reason>`. The tool does not run. | `invalid_arguments` |
 | The tool raises `ToolError`, `ConnectorError` or `SQLValidationError` | The exception message | the error's code (`tool_error`, `source_error`, `query_timeout`, `sql_refused`…) |
-| The tool raises any other exception | `Tool 'x' failed because of an internal error`. The exception is logged. | `internal_error` |
+| The call runs longer than `timeout` | `Tool 'x' did not finish within N seconds and was stopped: ask for less work (…)`. The call is cancelled. | `tool_timeout` |
+| The tool raises any other exception, `TimeoutError` of its own included | `Tool 'x' failed because of an internal error`. The exception is logged. | `internal_error` |
 | The output does not match the `output` model or cannot become JSON | `Tool 'x' returned an invalid output`. The details are logged. | `internal_error` |
 | The output as JSON is longer than `max_output_chars` | `The output of 'x' has N characters, over the limit of M: ask for less data (…)`. Never truncated. | `tool_output_too_large` |
 

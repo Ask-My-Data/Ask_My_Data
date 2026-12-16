@@ -108,3 +108,36 @@ def test_calls_the_loop_did_not_run_are_typed() -> None:
 
     assert observation.error == "not executed: tool call budget exhausted"
     assert observation.error_code == NOT_EXECUTED
+
+
+def run_echo(tool: Tool[EchoParams, EchoOutput]) -> tuple[str | None, str | None]:
+    event = asyncio.run(ToolRegistry([tool]).run(ToolCall(id="c1", name="echo", arguments={})))
+    return event.observation.error_code, event.observation.error
+
+
+def test_a_call_over_the_tool_timeout_is_a_typed_retryable_error() -> None:
+    async def endless(_: EchoParams) -> EchoOutput:
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    code, error = run_echo(replace(ECHO, run=endless, timeout=0.05))
+
+    assert code == "tool_timeout"
+    assert error is not None
+    assert error.startswith("Tool 'echo' did not finish within 0.05 seconds")
+
+
+def test_a_timeout_raised_inside_the_tool_is_an_internal_error() -> None:
+    async def times_out(_: EchoParams) -> EchoOutput:
+        raise TimeoutError
+
+    assert run_echo(replace(ECHO, run=times_out)) == (
+        "internal_error",
+        "Tool 'echo' failed because of an internal error",
+    )
+
+
+@pytest.mark.parametrize("timeout", [0, -1, float("nan")])
+def test_a_tool_needs_a_positive_timeout(timeout: float) -> None:
+    with pytest.raises(ValueError, match="positive timeout"):
+        ToolRegistry([replace(ECHO, timeout=timeout)])

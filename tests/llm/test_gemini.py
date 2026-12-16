@@ -49,7 +49,12 @@ TEXT_ANSWER = {
 QUESTION: list[Message] = [UserMessage(content="Orders in 2025?")]
 
 
-def complete(status: int, payload: Any, requests: list[httpx.Request] | None = None) -> LLMResponse:
+def complete(
+    status: int,
+    payload: Any,
+    requests: list[httpx.Request] | None = None,
+    max_output_tokens: int | None = None,
+) -> LLMResponse:
     def handler(request: httpx.Request) -> httpx.Response:
         if requests is not None:
             requests.append(request)
@@ -57,7 +62,7 @@ def complete(status: int, payload: Any, requests: list[httpx.Request] | None = N
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     adapter = GeminiAdapter(api_key="test-key", model="gemini-test", client=client)
-    return asyncio.run(adapter.complete(QUESTION))
+    return asyncio.run(adapter.complete(QUESTION, max_output_tokens=max_output_tokens))
 
 
 def test_sends_key_in_header_and_stateless_body() -> None:
@@ -71,6 +76,14 @@ def test_sends_key_in_header_and_stateless_body() -> None:
     assert "test-key" not in str(sent.url)
     assert body["store"] is False
     assert body["model"] == "gemini-test"
+
+
+def test_sends_the_output_token_limit_in_the_body() -> None:
+    requests: list[httpx.Request] = []
+    complete(200, TEXT_ANSWER, requests, max_output_tokens=4096)
+
+    body = json.loads(requests[0].content)
+    assert body["generation_config"] == {"max_output_tokens": 4096}
 
 
 def test_parses_text_answer() -> None:
@@ -140,6 +153,13 @@ def test_build_request_rebuilds_messages_without_gemini_data() -> None:
     ]
 
 
+def test_build_request_caps_the_output_tokens_when_asked() -> None:
+    assert build_request("gemini-test", QUESTION, [], max_output_tokens=2048)[
+        "generation_config"
+    ] == {"max_output_tokens": 2048}
+    assert "generation_config" not in build_request("gemini-test", QUESTION, [])
+
+
 def test_tool_error_is_flagged() -> None:
     error = Observation(call_id="c1", tool_name="run_sql", status="error", error="no such table")
     body = build_request("gemini-test", [ToolMessage(observation=error)], [])
@@ -170,6 +190,18 @@ def test_empty_reply_raises_llm_error() -> None:
 def test_empty_completed_reply_raises_llm_error() -> None:
     with pytest.raises(LLMError, match="no text and no tool call"):
         complete(200, {**TEXT_ANSWER, "steps": []})
+
+
+def test_an_incomplete_reply_points_to_the_output_token_limit() -> None:
+    with pytest.raises(LLMError, match=r"status: incomplete\): the reply may have reached"):
+        complete(200, {**TEXT_ANSWER, "status": "incomplete"}, max_output_tokens=20)
+
+
+def test_other_unfinished_statuses_do_not_mention_the_token_limit() -> None:
+    with pytest.raises(LLMError) as raised:
+        complete(200, {**TEXT_ANSWER, "status": "failed"})
+
+    assert "output token limit" not in str(raised.value)
 
 
 @pytest.mark.parametrize("status", ["incomplete", "failed", "requires_continuation", None])

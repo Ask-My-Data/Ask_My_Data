@@ -486,7 +486,10 @@ def test_llm_errors_are_recorded_with_their_message() -> None:
 
 class LeakingAdapter:
     async def complete(
-        self, messages: Sequence[Message], tools: Sequence[ToolSpec] = ()
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[ToolSpec] = (),
+        max_output_tokens: int | None = None,
     ) -> LLMResponse:
         raise RuntimeError("row 42: alice@example.com, card 4111111111111111")
 
