@@ -37,10 +37,13 @@ class ToolOutputTooLargeError(ToolError):
 
 
 class ToolTimeoutError(ToolError):
-    """The call ran longer than the tool's `timeout` and was stopped. A new call may pass."""
+    """The call ran longer than the tool's `timeout` and was stopped.
+
+    Not retried: the same call would likely take as long again, and the message asks the model
+    for less work (ADR 0013).
+    """
 
     code = "tool_timeout"
-    retryable = True
     user_message = "A tool took too long to answer."
 
 

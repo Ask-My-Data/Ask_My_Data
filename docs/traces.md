@@ -27,6 +27,7 @@ Event types:
 | `llm_call` | The model replied | `model`, `usage` (tokens), `duration_ms`, `reply` (text and tool calls) |
 | `tool_call` | A tool call was executed or refused | `call` (tool, arguments), `observation` (output or error), `duration_ms` |
 | `error` | The run failed | `error_type`, `message`, `code` ([errors.md](errors.md); absent in older traces) |
+| `retry` | A model or tool call failed with a retryable error and will run again ([errors.md](errors.md#retries)) | `target` (`llm`, `tool`), `tool_name`, `attempt` (the one that failed, from 1), `max_attempts`, `error_type`, `code`, `message` (as in `error`), `delay_ms` |
 | `plan` | The supervisor accepted a plan (`docs/supervisor.md`) | `steps`: `id`, `agent`, `task`, `reason`, `depends_on` |
 | `delegation_started` | The supervisor gave a step to an agent (`docs/supervisor.md`) | `step_id`, `agent`, `reason`, `child_session_id`, `depth`, `attempt`, `input` (query rows replaced by `row_count`) |
 | `delegation_ended` | The step finished | `step_id`, `status` (`done`, `failed`, `cancelled`), `attempt`, `duration_ms`, `output` (query rows replaced by `row_count`), `error_type` |

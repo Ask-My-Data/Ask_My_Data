@@ -16,14 +16,12 @@ from askmydata.harness.models import (
     ToolSpec,
     UserMessage,
 )
-from askmydata.llm.base import LLMResponse, LLMResponseError
+from askmydata.llm.base import LLMOutputLimitError, LLMResponse, LLMResponseError
 
 PROVIDER = "gemini"
 FINISHED_STATUSES = ("completed", "requires_action")
-INCOMPLETE_HINT = (
-    ": the reply may have reached the output token limit (max_output_tokens, set from"
-    " ContextLimits.reserved_output_tokens), which counts thinking tokens too"
-)
+INCOMPLETE = "incomplete"
+"""The status of a reply cut off by `max_output_tokens` (checked against the API, #22)."""
 
 
 def build_request(
@@ -104,10 +102,13 @@ def declare_tool(tool: ToolSpec) -> dict[str, Any]:
 def parse_response(data: dict[str, Any], model: str) -> LLMResponse:
     status = data["status"]
     if status not in FINISHED_STATUSES:
-        hint = INCOMPLETE_HINT if status == "incomplete" else ""
-        raise LLMResponseError(
-            f"Gemini did not finish its reply (status: {str(status)[:40]}){hint}"
-        )
+        if status == INCOMPLETE:
+            raise LLMOutputLimitError(
+                "Gemini did not finish its reply (status: incomplete): the reply may have reached"
+                " the output token limit (max_output_tokens, set from"
+                " ContextLimits.reserved_output_tokens), which counts thinking tokens too"
+            )
+        raise LLMResponseError(f"Gemini did not finish its reply (status: {str(status)[:40]})")
     steps = data["steps"]
     texts: list[str] = []
     tool_calls: list[ToolCall] = []
