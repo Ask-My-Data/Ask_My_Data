@@ -207,7 +207,7 @@ The CLI can also run on the host with `uv`. Configuration comes from `.env` (see
 
 ## Implementation status
 
-Checked against `main` on 2026-12-15.
+Checked against `main` on 2026-12-16.
 
 | Layer | Status |
 |---|---|
@@ -218,7 +218,7 @@ Checked against `main` on 2026-12-15.
 | Resource limits (#36), secret isolation (#37) | Merged |
 | Agent contracts | Merged |
 | Supervisor (planning, delegation, arbitration, synthesis, acceptance test) | Merged (#12–#16) |
-| Discovery, SQL Analyst, Validator | To do (#18–#20) |
+| Discovery, SQL Analyst, Validator | In progress: SQL Analyst (#19) and Validator (#20) merged, Discovery in review (#18) |
 | RAG (indexing, hybrid search, business documentation) | In progress: schema metadata, its indexing and the hybrid search merged (#39–#41), the rest to do (#42–#48) |
 | Backend API | To do (#53). The `backend` service still prints its version. |
 | CLI | Skeleton only (`askmydata version`). Commands: #54, #55. |
