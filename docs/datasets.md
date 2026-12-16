@@ -109,8 +109,8 @@ changes the expected answers of the benchmark corpus.
 ## Business documentation
 
 `business-docs/<dataset>/` holds the business documents of each dataset: KPI definitions and
-glossaries in Markdown and PDF. It is the only folder read by the business RAG (#44): `docs/` and `data/` are
-never indexed. The documents are synthetic and carry no personal data.
+glossaries in Markdown and PDF. It is the only folder read by the business RAG (`docs/rag.md`, Business documentation):
+`docs/` and `data/` are never indexed. The documents are synthetic and carry no personal data.
 
 Some documents are deliberately contradictory or ambiguous, to test the robustness of the answers.
 They are not labelled. The list is in `docs/evaluation/`, outside the indexed folder.
