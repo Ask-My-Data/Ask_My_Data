@@ -49,6 +49,8 @@ document are made up. The tests check every example against its contract.
 
 Finds the tables, columns, relations and business definitions relevant to a question.
 
+How it runs, its tools and its checks: `docs/discovery.md`.
+
 ### `DiscoveryInput`
 
 ```json
