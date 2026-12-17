@@ -42,7 +42,10 @@ A failed tool call has an `error` observation whose `error_code` types the failu
 `sql_refused` or `tool_output_too_large`, [errors.md](errors.md)); the code is not sent to the
 model. A refused call (tool call budget exhausted) is a `tool_call` with an `error` observation
 (`error_code: "not_executed"`) and a duration of 0. A failed run ends with `error`, then a `tool_call` with an `error` observation for
-each call it left without an answer, then `session_ended` with `stop_reason: "error"`. When the
+each call it left without an answer, then `session_ended` with `stop_reason: "error"`; a model call over `llm_timeout` ends this way,
+with an `error` event of code `llm_timeout`. A run cancelled from outside (a caller's timeout)
+records a `tool_call` with a `not_executed` observation for each call it left without an answer,
+then `session_ended` with `stop_reason: "cancelled"`, and no `error` event. When the
 history cannot fit the context window (ADR 0002), the run ends with an `error` event
 (`ContextExhaustedError`), then `session_ended` with `stop_reason: "context_exhausted"`.
 The user's session of a question ends with an `answer` or a `failure` event.

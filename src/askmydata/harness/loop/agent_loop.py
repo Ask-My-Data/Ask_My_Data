@@ -10,20 +10,23 @@ replace it (ADR 0002).
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import Sequence
 
-from pydantic import Field
-
-from askmydata.harness.context import ContextExhaustedError, ContextLimits, fit_context
-from askmydata.harness.history import pending_calls
+from askmydata.harness.context import ContextExhaustedError, fit_context
+from askmydata.harness.loop.ending import (
+    STOPPED_BY_CANCEL,
+    STOPPED_BY_ERROR,
+    answer_pending_calls,
+    without_provider_data,
+)
+from askmydata.harness.loop.limits import LoopLimits
 from askmydata.harness.models import (
-    AssistantMessage,
     EventPayload,
     LLMCallPayload,
     Message,
-    Record,
     SessionEndedPayload,
     SessionStartedPayload,
     SessionState,
@@ -34,26 +37,9 @@ from askmydata.harness.models import (
 )
 from askmydata.harness.tools import ToolRegistry, not_executed
 from askmydata.harness.trace import EventLog, error_payload
-from askmydata.llm import LLMAdapter
+from askmydata.llm import LLMAdapter, LLMResponse, LLMTimeoutError
 
 logger = logging.getLogger(__name__)
-
-DEFAULT_MAX_ITERATIONS = 10
-"""Default number of model calls allowed to answer one question."""
-
-DEFAULT_MAX_TOOL_CALLS = 20
-"""Default number of tool calls allowed to answer one question."""
-
-
-class LoopLimits(Record):
-    """Limits for one turn.
-
-    An iteration is one model turn, which can request several tool calls.
-    """
-
-    max_iterations: int = Field(default=DEFAULT_MAX_ITERATIONS, ge=1)
-    max_tool_calls: int = Field(default=DEFAULT_MAX_TOOL_CALLS, ge=0)
-    context: ContextLimits = Field(default_factory=ContextLimits)
 
 
 class AgentLoop:
@@ -79,7 +65,9 @@ class AgentLoop:
         """Run until a stop condition is met, updating `state` along the way.
 
         Limits apply to the counters in `state`, so continuing an unfinished run does not
-        reset them. Unexpected exceptions set the stop reason to "error" and are re-raised.
+        reset them. Unexpected exceptions set the stop reason to "error" and are re-raised; a
+        cancellation (a caller's timeout, a client that went away) sets it to "cancelled" and
+        is re-raised too, so the session never stays in a turn that nothing runs.
         """
         if state.status == "closed" or state.stop_reason is not None:
             raise ValueError("cannot run a session that is closed or already finished")
@@ -88,7 +76,7 @@ class AgentLoop:
 
         try:
             if state.iterations == 0:
-                messages = tuple(_without_provider_data(m) for m in state.messages)
+                messages = tuple(without_provider_data(m) for m in state.messages)
                 started = SessionStartedPayload(
                     agent=self.agent,
                     parent_session_id=state.parent_session_id,
@@ -97,20 +85,15 @@ class AgentLoop:
                 )
                 self._record(state, started)
             stop_reason = await self._run_turns(state)
+        except asyncio.CancelledError:
+            unanswered = answer_pending_calls(state, STOPPED_BY_CANCEL)
+            state.finish("cancelled")
+            self._record_end(state, "cancelled", None, unanswered)
+            raise
         except Exception as error:
-            # Keep the history valid for a follow-up question: every call gets an answer.
-            unanswered = [
-                ToolCallPayload(
-                    call=call,
-                    observation=not_executed(call, "the run stopped because of an error"),
-                    duration_ms=0,
-                )
-                for call in pending_calls(state.messages)
-            ]
-            for event in unanswered:
-                state.messages.append(ToolMessage(observation=event.observation))
+            unanswered = answer_pending_calls(state, STOPPED_BY_ERROR)
             state.finish("error")
-            self._record_failure(state, error, unanswered)
+            self._record_end(state, "error", error, unanswered)
             raise
 
         state.finish(stop_reason)
@@ -132,7 +115,7 @@ class AgentLoop:
                 return "context_exhausted"
             state.llm_calls += 1
             start = time.perf_counter()
-            response = await self.llm.complete(messages, self.tools.specs())
+            response = await self._complete(messages)
             reply = response.message
             self._record(
                 state,
@@ -140,7 +123,7 @@ class AgentLoop:
                     model=response.model,
                     usage=response.usage,
                     duration_ms=(time.perf_counter() - start) * 1000,
-                    reply=_without_provider_data(reply),
+                    reply=without_provider_data(reply),
                 ),
             )
             state.usage += response.usage
@@ -167,36 +150,50 @@ class AgentLoop:
 
         return "max_iterations"
 
+    async def _complete(self, messages: Sequence[Message]) -> LLMResponse:
+        """One model call, stopped after `llm_timeout` with an `LLMTimeoutError`."""
+        timeout = self.limits.llm_timeout
+        scope = asyncio.timeout(timeout)
+        try:
+            async with scope:
+                return await self.llm.complete(
+                    messages,
+                    self.tools.specs(),
+                    max_output_tokens=self.limits.context.reserved_output_tokens,
+                )
+        except TimeoutError as error:
+            if not scope.expired():
+                raise  # raised by the adapter itself, not by this timeout
+            raise LLMTimeoutError(f"The model did not answer within {timeout:g} seconds") from error
+
     def _history(self, state: SessionState) -> list[Message]:
         """The agent's system prompt followed by the session's messages."""
         if not self.system_prompt:
             return state.messages
         return [SystemMessage(content=self.system_prompt), *state.messages]
 
-    def _record_failure(
-        self, state: SessionState, error: Exception, unanswered: Sequence[ToolCallPayload]
+    def _record_end(
+        self,
+        state: SessionState,
+        stop_reason: StopReason,
+        error: Exception | None,
+        unanswered: Sequence[ToolCallPayload],
     ) -> None:
-        """Best effort: a trace that cannot be written must not hide the original error."""
+        """Best effort: a trace that cannot be written must not hide why the run stopped."""
         try:
-            self._record(state, error_payload(error))
+            if error is not None:
+                self._record(state, error_payload(error))
             for event in unanswered:
                 self._record(state, event)
             self._record(
-                state, SessionEndedPayload(stop_reason="error", iterations=state.iterations)
+                state, SessionEndedPayload(stop_reason=stop_reason, iterations=state.iterations)
             )
         except Exception as trace_error:
             logger.error(
-                "Could not record the failure of session %s: %s",
+                "Could not record the end of session %s: %s",
                 state.id,
                 type(trace_error).__name__,
             )
 
     def _record(self, state: SessionState, payload: EventPayload) -> None:
         self.trace.record(state.id, self.agent, payload)
-
-
-def _without_provider_data(message: Message) -> Message:
-    """Provider data is opaque and useless in a trace."""
-    if isinstance(message, AssistantMessage):
-        return message.model_copy(update={"provider_data": None})
-    return message

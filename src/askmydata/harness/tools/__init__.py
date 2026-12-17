@@ -2,11 +2,13 @@
 
 from askmydata.harness.tools.errors import (
     DEFAULT_MAX_OUTPUT_CHARS,
+    DEFAULT_TOOL_TIMEOUT,
     NOT_EXECUTED,
     InvalidArgumentsError,
     ToolError,
     ToolInternalError,
     ToolOutputTooLargeError,
+    ToolTimeoutError,
     UnknownToolError,
     not_executed,
 )
@@ -14,6 +16,7 @@ from askmydata.harness.tools.registry import Permission, Tool, ToolRegistry
 
 __all__ = [
     "DEFAULT_MAX_OUTPUT_CHARS",
+    "DEFAULT_TOOL_TIMEOUT",
     "NOT_EXECUTED",
     "InvalidArgumentsError",
     "Permission",
@@ -22,6 +25,7 @@ __all__ = [
     "ToolInternalError",
     "ToolOutputTooLargeError",
     "ToolRegistry",
+    "ToolTimeoutError",
     "UnknownToolError",
     "not_executed",
 ]

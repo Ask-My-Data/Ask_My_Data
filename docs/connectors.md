@@ -47,7 +47,10 @@ connector = await PostgresConnector.open(limits=limits)
 
 `connector.capabilities` gives the model what it must know to write a query the source accepts:
 `dialect`, `supports_joins`, and the limits `max_rows`, `max_result_chars` and `query_timeout`
-(`Capabilities.of(dialect, limits)`).
+(`Capabilities.of(dialect, limits)`). `execute_timeout` is not shown to the model: it is the
+longest one `execute` call can take before the connector stops it by itself
+(`connect_timeout + query_timeout`, plus the 5 s server grace on PostgreSQL), so that a caller's
+own timeout, such as the one of `run_sql`, can be longer ([errors.md](errors.md#timeouts)).
 
 The PostgreSQL read-only account also has its own limits, set by
 `docker/postgres/initdb/20-create-reader.sh` and checked by `check-roles.sh`: at most 20

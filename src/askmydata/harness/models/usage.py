@@ -25,5 +25,10 @@ class TokenUsage(Record):
 
 
 StopReason = Literal[
-    "final_answer", "max_iterations", "call_budget_exhausted", "context_exhausted", "error"
+    "final_answer",
+    "max_iterations",
+    "call_budget_exhausted",
+    "context_exhausted",
+    "error",
+    "cancelled",
 ]

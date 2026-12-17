@@ -59,6 +59,7 @@ A cancelled question (`CancelledError`, the client went away) is not a failure: 
 | `LLMConfigError` | `llm_config` | no | The API key is missing or invalid, or the provider refuses the key or the model (HTTP 401, 403, 404) |
 | `LLMUnavailableError` | `llm_unavailable` | yes | Network error, or the provider is overloaded or failing (HTTP 429, 5xx) |
 | `LLMResponseError` | `llm_bad_response` | yes | The reply is malformed, unfinished, or has neither text nor tool call |
+| `LLMTimeoutError` | `llm_timeout` | yes | The model did not answer within the loop's `llm_timeout` ([Timeouts](#timeouts)). Raised by the loop, not by an adapter |
 
 Adapter messages are written by our code (the provider's body is never quoted), so they are the
 only exception messages kept in `error` events, shortened.
@@ -88,11 +89,12 @@ the error's message and code (`docs/tool-registry.md`).
 | `UnknownToolError` | `unknown_tool` | no | The model called a tool that is not registered |
 | `InvalidArgumentsError` | `invalid_arguments` | no | The arguments do not match the tool's `params` model |
 | `ToolOutputTooLargeError` | `tool_output_too_large` | no | The output is over the tool's `max_output_chars`: the model must ask for less data |
+| `ToolTimeoutError` | `tool_timeout` | yes | The call ran longer than the tool's `timeout` and was cancelled ([Timeouts](#timeouts)) |
 | `ToolInternalError` | `internal_error` | no | A bug in the tool: an unexpected exception or an output that breaks its model. Details are only logged |
 
 Tool errors from connectors and SQL validation keep their own codes (`source_error`,
 `query_timeout`, `sql_refused`…). A call the loop did not run (tool call budget exhausted, or the
-run failed first) has the code `not_executed`.
+run failed or was cancelled first) has the code `not_executed`.
 
 ### Harness (`harness/`)
 
@@ -129,6 +131,36 @@ run failed first) has the code `not_executed`.
 |---|---|---|---|
 | `AskMyDataError` | `error` | no | Base of every error above; not raised directly |
 | any other exception | `internal_error` | no | A bug. User message: "The question could not be answered because of an internal error." |
+
+## Timeouts
+
+Every model call and every tool call has a timeout, so a slow provider or tool cannot hold a run
+forever.
+
+| Call | Setting | Default | On timeout |
+|---|---|---|---|
+| Model call | `LoopLimits.llm_timeout` | 60 s | The loop raises `LLMTimeoutError`: an `error` event, then `session_ended` with `stop_reason: "error"` |
+| Tool call | `Tool.timeout`, per tool | 30 s (`DEFAULT_TOOL_TIMEOUT`) | The call is cancelled and the model gets a `tool_timeout` observation; the run goes on |
+| `run_sql` | `execute_timeout` of the connector + 5 s | 50 s on PostgreSQL | As for any tool |
+| Query | `ConnectorLimits.query_timeout` | 30 s | `QueryTimeoutError`, sent to the model (`docs/connectors.md`) |
+
+`run_sql` waits longer than its connector can take (`Capabilities.execute_timeout`: waiting for a
+connection, the query and the server's grace), so a slow query normally ends with the connector's
+"ran longer than N seconds" message, which tells the model what to change. If the tool timeout
+fires anyway, cancelling the call still stops the query: psycopg sends a cancel to the server, and
+DuckDB is interrupted.
+
+The Gemini adapter's own HTTP timeout (75 s) is only a backstop for a stuck connection; the loop's
+timeout is the one that normally fires. The loop also sends `ContextLimits.reserved_output_tokens`
+as the model's output limit (`max_output_tokens`), so a reply cannot be longer than the space the
+context window keeps for it. The limit counts thinking tokens too: a reply cut off by it comes
+back with the status `incomplete` and fails with `LLMResponseError` (`llm_bad_response`), whose
+message points to the output token limit.
+
+A run cancelled from outside (a caller's `asyncio.timeout`, a client that went away) answers every
+call it left without an answer (`not_executed`), ends with `stop_reason: "cancelled"`, and raises
+the cancellation again. The session does not stay in a turn that nothing runs: the next question
+can be asked.
 
 ## Tool output size cap
 

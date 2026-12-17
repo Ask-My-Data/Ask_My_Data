@@ -6,6 +6,7 @@ by the code of its error (`errors.py`, `docs/errors.md`).
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
@@ -18,10 +19,12 @@ from pydantic import BaseModel, JsonValue, ValidationError
 from askmydata.harness.models import Observation, Record, ToolCall, ToolCallPayload, ToolSpec
 from askmydata.harness.tools.errors import (
     DEFAULT_MAX_OUTPUT_CHARS,
+    DEFAULT_TOOL_TIMEOUT,
     PASSED_ON,
     InvalidArgumentsError,
     ToolInternalError,
     ToolOutputTooLargeError,
+    ToolTimeoutError,
     UnknownToolError,
 )
 
@@ -43,6 +46,7 @@ class Tool[ParamsT: Record, OutputT: Record]:
     permission: Permission
     run: Callable[[ParamsT], Awaitable[OutputT]]
     max_output_chars: int = DEFAULT_MAX_OUTPUT_CHARS
+    timeout: float = DEFAULT_TOOL_TIMEOUT  # seconds; the call is cancelled after it
 
 
 class ToolRegistry:
@@ -66,6 +70,8 @@ class ToolRegistry:
             raise ValueError(f"Tool {tool.name} must use Record models for params and output")
         if tool.max_output_chars < 1:
             raise ValueError(f"Tool {tool.name} needs a positive max_output_chars")
+        if not tool.timeout > 0:
+            raise ValueError(f"Tool {tool.name} needs a positive timeout")
         self._tools[tool.name] = tool
 
     def specs(self) -> list[ToolSpec]:
@@ -116,10 +122,20 @@ class ToolRegistry:
             logger.exception("Tool %s: argument validation failed", call.name)
             raise _internal(call) from error
 
+        scope = asyncio.timeout(tool.timeout)
         try:
-            result = await tool.run(params)
+            async with scope:
+                result = await tool.run(params)
         except PASSED_ON:
             raise
+        except TimeoutError as error:
+            if scope.expired():
+                raise ToolTimeoutError(
+                    f"Tool {call.name!r} did not finish within {tool.timeout:g} seconds and was "
+                    "stopped: ask for less work (filter, aggregate or narrow the request)"
+                ) from error
+            logger.exception("Tool %s failed", call.name)
+            raise _internal(call) from error
         except Exception as error:
             logger.exception("Tool %s failed", call.name)
             raise _internal(call) from error
