@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Protocol
 
+from askmydata.errors import AskMyDataError
 from askmydata.harness.history import check_history
 from askmydata.harness.loop import AgentLoop
 from askmydata.harness.models import SessionState
@@ -21,16 +22,24 @@ from askmydata.private_files import write_private
 SESSION_ID_PATTERN = re.compile(r"s_[0-9a-f]{32}")
 
 
-class SessionError(Exception):
+class SessionError(AskMyDataError):
     """Base class for session management errors."""
+
+    code = "session_error"
+    user_message = "The session could not be used."
 
 
 class SessionNotFoundError(SessionError):
-    pass
+    code = "session_not_found"
+    user_message = "This session does not exist."
 
 
 class SessionBusyError(SessionError):
     """Another operation is already running on this session."""
+
+    code = "session_busy"
+    retryable = True
+    user_message = "This session is already answering a question. Wait for it to finish."
 
 
 class SessionStore(Protocol):

@@ -51,6 +51,8 @@ class SynthesisReply(Record):
 class InvalidAnswerError(InvalidReplyError):
     """The model's reply is not a valid answer. The message lists every problem."""
 
+    code = "invalid_answer"
+
 
 class Synthesizer:
     """Builds the final answer of a plan run. It keeps nothing between requests."""

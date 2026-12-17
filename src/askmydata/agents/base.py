@@ -5,14 +5,20 @@ from typing import Protocol
 from pydantic import Field
 
 from askmydata.agents.contracts import Contract
+from askmydata.errors import AskMyDataError
 from askmydata.harness.models import NonEmptyStr, Record, SessionState, new_session_id
 
 
-class AgentError(Exception):
+class AgentError(AskMyDataError):
     """Raised when an agent cannot return a valid output.
 
-    For example: a limit was reached, its model call failed or its answer is invalid.
+    For example: a limit was reached, its model call failed or its answer is invalid. A new
+    run can succeed, because model answers vary (ADR 0009).
     """
+
+    code = "agent_failed"
+    retryable = True
+    user_message = "An agent could not complete its task."
 
 
 class RunContext(Record):

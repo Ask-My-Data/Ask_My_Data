@@ -16,10 +16,14 @@ from askmydata.agents.contracts import (
 from askmydata.agents.supervisor.delegation.models import CapabilitiesLookup, StepOutput
 from askmydata.agents.supervisor.planning.plan import SubTask
 from askmydata.connectors import Table
+from askmydata.errors import AskMyDataError
 
 
-class StepInputError(Exception):
+class StepInputError(AskMyDataError):
     """The input of a step cannot be built from the outputs of its dependencies."""
+
+    code = "step_input"
+    user_message = "A step of the plan could not be prepared from the previous results."
 
 
 def sql_analyst_input(

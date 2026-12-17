@@ -14,6 +14,7 @@ from askmydata.harness.models.supervisor_events import (
     ArbitrationPayload,
     DelegationEndedPayload,
     DelegationStartedPayload,
+    FailurePayload,
     PlanPayload,
     StepStatusPayload,
 )
@@ -52,9 +53,12 @@ class ToolCallPayload(Record):
 
 
 class ErrorPayload(Record):
+    """`code` is the error's stable code (`docs/errors.md`); absent in traces written before it."""
+
     type: Literal["error"] = "error"
     error_type: NonEmptyStr
     message: str
+    code: NonEmptyStr | None = None
 
 
 class SessionEndedPayload(Record):
@@ -74,6 +78,7 @@ EventPayload = Annotated[
     | StepStatusPayload
     | ArbitrationPayload
     | AnswerPayload
+    | FailurePayload
     | SessionEndedPayload,
     Field(discriminator="type"),
 ]

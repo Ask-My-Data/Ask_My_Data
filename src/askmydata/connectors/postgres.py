@@ -18,6 +18,7 @@ from askmydata.connectors.base import (
     ForeignKey,
     QueryResult,
     Schema,
+    SourceUnavailableError,
     Table,
     timed_out,
 )
@@ -149,7 +150,7 @@ class PostgresConnector:
         except PoolClosed as error:
             raise ConnectorError(CLOSED) from error
         except PoolTimeout as error:
-            raise ConnectorError(BUSY) from error
+            raise SourceUnavailableError(BUSY) from error
         except TimeoutError as error:
             raise timed_out(limits.query_timeout) from error
         except psycopg.errors.QueryCanceled as error:
@@ -221,4 +222,4 @@ def _connector_error(error: Exception) -> ConnectorError:
             return ConnectorError(error.diag.message_primary or error.sqlstate)
         if not isinstance(error, psycopg.OperationalError | psycopg.InterfaceError):
             return ConnectorError(str(error))
-    return ConnectorError(CANNOT_CONNECT)
+    return SourceUnavailableError(CANNOT_CONNECT)

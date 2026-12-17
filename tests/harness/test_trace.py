@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from askmydata.harness.context import ContextExhaustedError
 from askmydata.harness.models import (
     AssistantMessage,
     ErrorPayload,
@@ -18,6 +19,7 @@ from askmydata.harness.models import (
 )
 from askmydata.harness.trace import DEFAULT_TRACE_DIR, EventLog, error_payload
 from askmydata.llm import LLMError
+from askmydata.sql.validation import SQLValidationError
 
 VALUE = "s3cr3t-value-from-env"
 STARTED = SessionStartedPayload(agent="a", messages=())
@@ -150,12 +152,18 @@ def test_an_event_broken_by_masking_is_replaced_by_an_error(trace: EventLog) -> 
     assert "a1" not in text(trace)
 
 
-def test_only_llm_error_messages_are_kept_and_shortened() -> None:
+def test_only_messages_written_by_our_code_are_kept_and_shortened() -> None:
     assert error_payload(LLMError("x" * 500)) == ErrorPayload(
-        error_type="LLMError", message="x" * 200
+        error_type="LLMError", message="x" * 200, code="llm_error"
+    )
+    assert error_payload(ContextExhaustedError("needs 900 tokens")) == ErrorPayload(
+        error_type="ContextExhaustedError", message="needs 900 tokens", code="context_exhausted"
+    )
+    assert error_payload(SQLValidationError("WHERE email = 'alice@example.com'")) == ErrorPayload(
+        error_type="SQLValidationError", message="", code="sql_refused"
     )
     assert error_payload(RuntimeError("row: alice@example.com")) == ErrorPayload(
-        error_type="RuntimeError", message=""
+        error_type="RuntimeError", message="", code="internal_error"
     )
 
 
@@ -166,5 +174,5 @@ class UnprintableError(LLMError):
 
 def test_an_unprintable_error_is_recorded_without_message() -> None:
     assert error_payload(UnprintableError()) == ErrorPayload(
-        error_type="UnprintableError", message=""
+        error_type="UnprintableError", message="", code="llm_error"
     )

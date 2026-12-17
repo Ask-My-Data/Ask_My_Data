@@ -20,22 +20,19 @@ from askmydata.harness.context import ContextExhaustedError, ContextLimits, fit_
 from askmydata.harness.history import pending_calls
 from askmydata.harness.models import (
     AssistantMessage,
-    ErrorPayload,
     EventPayload,
     LLMCallPayload,
     Message,
-    Observation,
     Record,
     SessionEndedPayload,
     SessionStartedPayload,
     SessionState,
     StopReason,
     SystemMessage,
-    ToolCall,
     ToolCallPayload,
     ToolMessage,
 )
-from askmydata.harness.tools import ToolRegistry
+from askmydata.harness.tools import ToolRegistry, not_executed
 from askmydata.harness.trace import EventLog, error_payload
 from askmydata.llm import LLMAdapter
 
@@ -105,7 +102,7 @@ class AgentLoop:
             unanswered = [
                 ToolCallPayload(
                     call=call,
-                    observation=_not_executed(call, "the run stopped because of an error"),
+                    observation=not_executed(call, "the run stopped because of an error"),
                     duration_ms=0,
                 )
                 for call in pending_calls(state.messages)
@@ -131,9 +128,7 @@ class AgentLoop:
                     self._history(state), self.tools.specs(), self.limits.context
                 )
             except ContextExhaustedError as error:
-                # The message only holds token counts, so it is safe to keep in the trace.
-                payload = ErrorPayload(error_type=type(error).__name__, message=str(error))
-                self._record(state, payload)
+                self._record(state, error_payload(error))
                 return "context_exhausted"
             state.llm_calls += 1
             start = time.perf_counter()
@@ -162,7 +157,7 @@ class AgentLoop:
                     observation = event.observation
                 else:
                     budget_exhausted = True
-                    observation = _not_executed(call, "tool call budget exhausted")
+                    observation = not_executed(call, "tool call budget exhausted")
                     event = ToolCallPayload(call=call, observation=observation, duration_ms=0)
                 self._record(state, event)
                 state.messages.append(ToolMessage(observation=observation))
@@ -198,13 +193,6 @@ class AgentLoop:
 
     def _record(self, state: SessionState, payload: EventPayload) -> None:
         self.trace.record(state.id, self.agent, payload)
-
-
-def _not_executed(call: ToolCall, reason: str) -> Observation:
-    """The answer to a call the loop did not run."""
-    return Observation(
-        call_id=call.id, tool_name=call.name, status="error", error=f"not executed: {reason}"
-    )
 
 
 def _without_provider_data(message: Message) -> Message:
