@@ -12,6 +12,7 @@ import stat
 from pathlib import Path
 from typing import Literal
 
+from askmydata.errors import AskMyDataError
 from askmydata.harness.models import NonEmptyStr, Record
 from askmydata.rag.markdown_text import markdown_sections, markdown_title
 from askmydata.rag.pdf_text import PdfError, pdf_pages
@@ -54,8 +55,11 @@ class IngestionReport(Record):
     warnings: tuple[FileIssue, ...] = ()
 
 
-class DocumentError(Exception):
+class DocumentError(AskMyDataError):
     """A file of the business documentation cannot be read. Its message goes to the report."""
+
+    code = "document_unreadable"
+    user_message = "A business document could not be read."
 
 
 def read_business_docs(project_root: Path) -> IngestionReport:
@@ -81,11 +85,9 @@ def read_business_docs(project_root: Path) -> IngestionReport:
 
 
 def _document_paths(root: Path) -> list[Path]:
-    """Every entry of every source folder, and the entries that are not source folders.
+    """The entries of each source folder, and the other entries (links and unlistable folders too).
 
-    Only two levels are listed and links are never followed: a folder inside a source folder is
-    reported, not entered. A source folder that cannot be listed is returned as is, to be reported.
-    """
+    Two levels only, links never followed: anything that is not a document gets reported."""
     paths = []
     for entry in sorted(root.iterdir()):
         if entry.is_symlink() or not entry.is_dir():
@@ -161,12 +163,9 @@ def _markdown_document(
     )
     if not sections:
         raise DocumentError("no text")
+    title = markdown_title(text) or stem
     document = BusinessDocument(
-        source=source,
-        path=shown,
-        format="markdown",
-        title=markdown_title(text) or stem,
-        sections=sections,
+        source=source, path=shown, format="markdown", title=title, sections=sections
     )
     warnings = [f"{comments} HTML comments removed (hidden when shown)"] if comments else []
     return document, warnings + invisible_warning(removed)

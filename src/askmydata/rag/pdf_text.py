@@ -22,14 +22,19 @@ from pdfminer.pdfinterp import (
 )
 from pdfminer.pdfpage import PDFPage
 
+from askmydata.errors import AskMyDataError
+
 MIN_VISIBLE_SIZE = 4.0
 WHITE_THRESHOLD = 0.95
 MAX_PAGES = 200
 INVISIBLE_RENDER_MODES = (3, 7)
 
 
-class PdfError(Exception):
+class PdfError(AskMyDataError):
     """The PDF cannot be read: invalid, protected by a password, or too long."""
+
+    code = "document_unreadable"
+    user_message = "A business document could not be read."
 
 
 @dataclass(frozen=True)
