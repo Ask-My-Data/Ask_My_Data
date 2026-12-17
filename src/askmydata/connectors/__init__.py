@@ -6,7 +6,9 @@ from askmydata.connectors.base import (
     ConnectorLimits,
     ForeignKey,
     QueryResult,
+    QueryTimeoutError,
     Schema,
+    SourceUnavailableError,
     Table,
 )
 from askmydata.connectors.csv_files import CsvConnector
@@ -23,7 +25,9 @@ __all__ = [
     "ForeignKey",
     "PostgresConnector",
     "QueryResult",
+    "QueryTimeoutError",
     "Schema",
+    "SourceUnavailableError",
     "Table",
     "to_json_value",
 ]

@@ -1,4 +1,4 @@
-"""Trace payloads recorded by the supervisor: plan, delegations, step statuses, arbitration.
+"""Trace payloads recorded by the supervisor: plan, delegations, statuses, arbitration, outcome.
 
 See `docs/supervisor.md` and `docs/traces.md`.
 """
@@ -104,3 +104,17 @@ class AnswerPayload(Record):
     type: Literal["answer"] = "answer"
     verification: Literal["verified", "unverified", "not_applicable"]
     answer: dict[str, JsonValue]
+
+
+class FailurePayload(Record):
+    """The question ended without an answer: what the user was told, and the error behind it.
+
+    The counterpart of `answer`: a question's session ends with one or the other
+    (`docs/errors.md`). `message` is the safe user message, never the exception's own text.
+    """
+
+    type: Literal["failure"] = "failure"
+    code: NonEmptyStr
+    error_type: NonEmptyStr
+    message: NonEmptyStr
+    retryable: bool

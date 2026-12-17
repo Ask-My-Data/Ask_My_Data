@@ -12,6 +12,7 @@ from askmydata.agents.contracts import Contract, SQLAnalystOutput, ValidatorInpu
 from askmydata.agents.supervisor.delegation.arbitration import Decision
 from askmydata.agents.supervisor.delegation.errors import StepFailedError
 from askmydata.agents.supervisor.planning.plan import SubTask
+from askmydata.errors import error_code
 from askmydata.harness.models import (
     ArbitrationCause,
     ArbitrationPayload,
@@ -144,4 +145,4 @@ def traced(contract: Contract) -> dict[str, JsonValue]:
 
 def error_event(error: Exception) -> ErrorPayload:
     """Messages here are written by the supervisor (step ids, source names), not by tools."""
-    return ErrorPayload(error_type=type(error).__name__, message=str(error))
+    return ErrorPayload(error_type=type(error).__name__, message=str(error), code=error_code(error))

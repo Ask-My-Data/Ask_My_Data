@@ -29,6 +29,7 @@ class Supervisor:
         trace: EventLog,
         limits: DelegationLimits | None = None,
     ) -> None:
+        self.trace = trace
         self.planner = Planner(llm, trace)
         self.delegator = Delegator(agents, capabilities_for, trace, limits)
         self.synthesizer = Synthesizer(llm, trace)

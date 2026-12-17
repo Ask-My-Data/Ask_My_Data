@@ -13,6 +13,8 @@ from sqlglot import exp, parse
 from sqlglot.dialects.dialect import Dialect
 from sqlglot.optimizer.normalize_identifiers import normalize_identifiers
 
+from askmydata.errors import AskMyDataError
+
 MAX_QUERY_LENGTH = 20_000
 NOT_A_TABLE = "Only tables can be read: functions and files are not allowed"
 
@@ -105,8 +107,13 @@ FORBIDDEN_FUNCTIONS = frozenset(
 )
 
 
-class SQLValidationError(Exception):
+class SQLValidationError(AskMyDataError):
     """The query was refused. It must be rewritten: running it again cannot succeed."""
+
+    code = "sql_refused"
+    user_message = (
+        "A generated query was refused: only one read-only query on the allowed tables can run."
+    )
 
 
 def validate_query(sql: str, dialect: str, allowed_tables: Collection[str]) -> None:

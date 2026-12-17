@@ -26,22 +26,26 @@ Event types:
 | `session_started` | A run starts: each question (turn) of the session, or an interrupted turn run again (not when an unfinished run continues) | `agent`, `parent_session_id` (the session that delegated this run, or null), `system_prompt` (the agent's prompt for this run, or null), `messages` (the history so far: earlier turns and the new question) |
 | `llm_call` | The model replied | `model`, `usage` (tokens), `duration_ms`, `reply` (text and tool calls) |
 | `tool_call` | A tool call was executed or refused | `call` (tool, arguments), `observation` (output or error), `duration_ms` |
-| `error` | The run failed | `error_type`, `message` |
+| `error` | The run failed | `error_type`, `message`, `code` ([errors.md](errors.md); absent in older traces) |
 | `plan` | The supervisor accepted a plan (`docs/supervisor.md`) | `steps`: `id`, `agent`, `task`, `reason`, `depends_on` |
 | `delegation_started` | The supervisor gave a step to an agent (`docs/supervisor.md`) | `step_id`, `agent`, `reason`, `child_session_id`, `depth`, `attempt`, `input` (query rows replaced by `row_count`) |
 | `delegation_ended` | The step finished | `step_id`, `status` (`done`, `failed`, `cancelled`), `attempt`, `duration_ms`, `output` (query rows replaced by `row_count`), `error_type` |
 | `step_status` | The status of a plan step changed | `step_id`, `status` (`pending`, `running`, `done`, `failed`, `cancelled`), `attempt` |
 | `arbitration` | The supervisor decided what to do after a step failed or a result was rejected | `step_id`, `attempt`, `cause`, `error_type`, `reasons` (validator's), `decision` (`retry`, `rerun_step`, `fail`), `target_step_id`, `limit` |
 | `answer` | The supervisor built the final answer (`docs/answer.md`) | `verification`, `answer` (text, results with query rows replaced by `row_count`, sources) |
+| `failure` | The question ended without an answer (`ask`, [errors.md](errors.md)) | `code` and `error_type` of the root cause, `message` (what the user was told), `retryable` |
 | `session_ended` | The run stopped | `stop_reason`, `iterations` |
 
 A plan rejected by the supervisor is an `error` event (`InvalidPlanError`) recorded after the
 model's run, followed by a new run for the correction.
-A refused call (tool call budget exhausted) is a `tool_call` with an `error` observation and a
-duration of 0. A failed run ends with `error`, then a `tool_call` with an `error` observation for
+A failed tool call has an `error` observation whose `error_code` types the failure (for example
+`sql_refused` or `tool_output_too_large`, [errors.md](errors.md)); the code is not sent to the
+model. A refused call (tool call budget exhausted) is a `tool_call` with an `error` observation
+(`error_code: "not_executed"`) and a duration of 0. A failed run ends with `error`, then a `tool_call` with an `error` observation for
 each call it left without an answer, then `session_ended` with `stop_reason: "error"`. When the
 history cannot fit the context window (ADR 0002), the run ends with an `error` event
 (`ContextExhaustedError`), then `session_ended` with `stop_reason: "context_exhausted"`.
+The user's session of a question ends with an `answer` or a `failure` event.
 If the trace itself cannot be written while recording a failure (full disk, for example), the
 original error is still raised and the session is still marked as failed; the trace error is only
 logged by type.

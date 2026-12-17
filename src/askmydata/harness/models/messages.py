@@ -30,17 +30,22 @@ class ToolCall(Record):
 
 
 class Observation(Record):
-    """The result of a ToolCall. Tool errors are data, sent back to the model."""
+    """The result of a ToolCall. Tool errors are data, sent back to the model.
+
+    `error_code` types a failure for the trace and the benchmark (`docs/errors.md`); only
+    `error` is sent to the model.
+    """
 
     call_id: NonEmptyStr
     tool_name: NonEmptyStr
     status: Literal["ok", "error"]
     output: JsonValue = None
     error: str | None = None
+    error_code: NonEmptyStr | None = None
 
     @model_validator(mode="after")
     def _status_matches_content(self) -> Self:
-        if self.status == "ok" and self.error is not None:
+        if self.status == "ok" and (self.error is not None or self.error_code is not None):
             raise ValueError("an 'ok' observation cannot carry an error")
         if self.status == "error" and not self.error:
             raise ValueError("an 'error' observation needs an error message")

@@ -4,13 +4,17 @@ from typing import Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from askmydata.errors import AskMyDataError
 from askmydata.harness.models.base import NonEmptyStr, new_session_id, utc_now
 from askmydata.harness.models.messages import Message, UserMessage
 from askmydata.harness.models.usage import StopReason, TokenUsage
 
 
-class SessionStateError(ValueError):
+class SessionStateError(AskMyDataError, ValueError):
     """A session transition that is not allowed from the current state."""
+
+    code = "session_state"
+    user_message = "The session cannot do this in its current state."
 
 
 class SessionState(BaseModel):

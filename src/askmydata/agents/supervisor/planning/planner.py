@@ -36,6 +36,8 @@ def planner_prompt() -> str:
 class InvalidPlanError(InvalidReplyError):
     """The model's reply is not a valid plan. The message lists every problem."""
 
+    code = "invalid_plan"
+
 
 class Planner:
     """Turns a question into a `Plan`. It keeps nothing between requests."""
