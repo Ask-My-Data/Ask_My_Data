@@ -45,7 +45,10 @@ From [connectors.md](connectors.md).
 | Types with no JSON form | PostgreSQL `money`, `point`, `xml` arrive as text. | n/a |
 | Infinite dates | `'infinity'::date` fails on PostgreSQL (`date too large`) and returns `9999-12-31` on DuckDB. | n/a |
 | One DuckDB connection per file | DuckDB shares one database object per file in a process: a source is opened once. | n/a |
-| No connector registry | A source is created by the code that opens it. Choosing a connector from configuration is planned. | #30, #53 |
+| SQLite memory is not capped | One SQLite value is capped at 10 MB, but sorts, joins and temporary data have no memory limit of their own. Only the backend container's memory limit bounds them. | #53 (container limits) |
+| A SQLite file changed while open can give wrong results | The file is read immutable (no lock), like the CSV files read once: a query running while a program writes to it can read a mix of old and new pages. Change the file only while the source is closed. | n/a |
+| One PostgreSQL source | A `postgres` source in the configuration uses the `PG*` variables, so all of them reach the same database. | A new issue if needed |
+| Registry not used yet | The registry and its configuration file exist, but the API and the CLI do not use them yet. | #53 |
 
 ## Harness and sessions
 
