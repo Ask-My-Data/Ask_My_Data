@@ -219,7 +219,8 @@ affected runs are scored again. The report lists the cases that changed.
 
 **Method:** each scenario is reproducible, with an expected behaviour (#73). The corpus covers the
 ambiguous schema, the contradictory documentation, missing values and impossible questions. The
-others use fault injection (F04) or a prepared setup.
+others use fault injection (F04, [fault-injection.md](../fault-injection.md)) or a prepared
+setup.
 
 | Scenario | How it is created | Expected behaviour |
 |---|---|---|
