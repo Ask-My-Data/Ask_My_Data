@@ -4,7 +4,7 @@ Limits of the system that are known and accepted for now. Each one says where it
 what would remove it. Keep this list up to date: add a limitation when you find or accept one,
 and delete it (in the same pull request) when it is fixed.
 
-**State of this list:** updated on 2026-12-15, from the documents and ADRs in `main` at that date.
+**State of this list:** updated on 2026-12-16, from the documents and ADRs in `main` at that date.
 Check the status of the linked issues before relying on a line.
 
 ## Product
@@ -46,6 +46,18 @@ From [connectors.md](connectors.md).
 | Infinite dates | `'infinity'::date` fails on PostgreSQL (`date too large`) and returns `9999-12-31` on DuckDB. | n/a |
 | One DuckDB connection per file | DuckDB shares one database object per file in a process: a source is opened once. | n/a |
 | No connector registry | A source is created by the code that opens it. Choosing a connector from configuration is planned. | #30, #53 |
+
+## Business documentation
+
+From [rag.md](rag.md#business-documentation). The documents in `business-docs/` are written by the
+team, so these are accepted for now.
+
+| Limitation | Detail | Removed by |
+|---|---|---|
+| A crafted PDF can use a lot of memory or time | `pdfminer.six` has no limit on decompressed streams or on the work per page: a 5 MB file can expand to gigabytes, and the process can be stopped by the system. Only the file size and the page count are limited. | Parsing in a separate process with memory and time limits |
+| Some hidden PDF text is kept | Text covered by a shape, cut by a clipping path, white on a coloured background, in a pattern or ICC colour, or outside the crop box but inside the media box is invisible to a reader but kept. | n/a |
+| Hidden Markdown HTML other than comments is kept | `<div hidden>`, `<span style="display:none">` and similar HTML stay in the text. | n/a |
+| No OCR | A scanned PDF has no text and is reported as an error. | n/a |
 
 ## Harness and sessions
 

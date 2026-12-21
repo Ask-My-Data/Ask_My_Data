@@ -125,6 +125,13 @@ run failed or was cancelled first) has the code `not_executed`.
 | `ResultRejectedError` | `result_rejected` | no | The validator still rejected a result after the last rerun: no answer is given |
 | `SynthesisError` | `synthesis_failed` | no | The outputs of the plan cannot be turned into an answer |
 
+### Business documentation (`rag/`)
+
+| Type | Code | Retryable | Raised when |
+|---|---|---|---|
+| `DocumentError` | `document_unreadable` | no | A file of `business-docs/` cannot be read. It is reported for that file in the `IngestionReport` and the other files are still read (`docs/rag.md`) |
+| `PdfError` | `document_unreadable` | no | A PDF cannot be parsed, is protected by a password, or has more than 200 pages. It becomes a `DocumentError` for its file |
+
 ### Base and internal errors
 
 | Type | Code | Retryable | Meaning |
