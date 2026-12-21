@@ -133,6 +133,19 @@ run failed or was cancelled first) has the code `not_executed`.
 | `DocumentError` | `document_unreadable` | no | A file of `business-docs/` cannot be read. It is reported for that file in the `IngestionReport` and the other files are still read (`docs/rag.md`) |
 | `PdfError` | `document_unreadable` | no | A PDF cannot be parsed, is protected by a password, or has more than 200 pages. It becomes a `DocumentError` for its file |
 
+### Injected faults (`faults/errors.py`)
+
+Raised only when a fault is injected on purpose ([fault-injection.md](fault-injection.md)). Each
+one subclasses the error it imitates and keeps its code and `retryable` flag, so it is handled
+exactly like the real one; only its `error_type` in the trace shows that it was injected.
+
+| Type | Code | Retryable | Imitates |
+|---|---|---|---|
+| `InjectedLLMTimeoutError` | `llm_timeout` | yes | `LLMTimeoutError` (fault `llm_timeout`) |
+| `InjectedSQLError` | `source_error` | no | `ConnectorError` (fault `sql_error`) |
+| `InjectedSourceUnavailableError` | `source_unavailable` | yes | `SourceUnavailableError` (fault `tool_unavailable`) |
+| `InjectedAgentError` | `agent_failed` | yes | `AgentError` (fault `agent_failure`) |
+
 ### Base and internal errors
 
 | Type | Code | Retryable | Meaning |
