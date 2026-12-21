@@ -27,6 +27,7 @@ Event types:
 | `llm_call` | The model replied | `model`, `usage` (tokens), `duration_ms`, `reply` (text and tool calls) |
 | `tool_call` | A tool call was executed or refused | `call` (tool, arguments), `observation` (output or error), `duration_ms` |
 | `error` | The run failed | `error_type`, `message`, `code` ([errors.md](errors.md); absent in older traces) |
+| `retry` | A model or tool call failed with a retryable error and will run again ([errors.md](errors.md#retries)) | `target` (`llm`, `tool`), `tool_name`, `attempt` (the one that failed, from 1), `max_attempts`, `error_type`, `code`, `message` (as in `error`), `delay_ms` |
 | `plan` | The supervisor accepted a plan (`docs/supervisor.md`) | `steps`: `id`, `agent`, `task`, `reason`, `depends_on` |
 | `delegation_started` | The supervisor gave a step to an agent (`docs/supervisor.md`) | `step_id`, `agent`, `reason`, `child_session_id`, `depth`, `attempt`, `input` (query rows replaced by `row_count`) |
 | `delegation_ended` | The step finished | `step_id`, `status` (`done`, `failed`, `cancelled`), `attempt`, `duration_ms`, `output` (query rows replaced by `row_count`), `error_type` |
@@ -42,7 +43,10 @@ A failed tool call has an `error` observation whose `error_code` types the failu
 `sql_refused` or `tool_output_too_large`, [errors.md](errors.md)); the code is not sent to the
 model. A refused call (tool call budget exhausted) is a `tool_call` with an `error` observation
 (`error_code: "not_executed"`) and a duration of 0. A failed run ends with `error`, then a `tool_call` with an `error` observation for
-each call it left without an answer, then `session_ended` with `stop_reason: "error"`. When the
+each call it left without an answer, then `session_ended` with `stop_reason: "error"`; a model call over `llm_timeout` ends this way,
+with an `error` event of code `llm_timeout`. A run cancelled from outside (a caller's timeout)
+records a `tool_call` with a `not_executed` observation for each call it left without an answer,
+then `session_ended` with `stop_reason: "cancelled"`, and no `error` event. When the
 history cannot fit the context window (ADR 0002), the run ends with an `error` event
 (`ContextExhaustedError`), then `session_ended` with `stop_reason: "context_exhausted"`.
 The user's session of a question ends with an `answer` or a `failure` event.

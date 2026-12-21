@@ -69,7 +69,10 @@ class BlockingModel:
         self.release = asyncio.Event()
 
     async def complete(
-        self, messages: Sequence[Message], tools: Sequence[ToolSpec] = ()
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[ToolSpec] = (),
+        max_output_tokens: int | None = None,
     ) -> LLMResponse:
         self.started.set()
         await self.release.wait()
@@ -208,6 +211,26 @@ def test_busy_session_refuses_other_operations() -> None:
         assert (await sessions.close(session_id)).status == "closed"  # free again
 
     asyncio.run(scenario())
+
+
+def test_a_cancelled_turn_is_saved_as_finished() -> None:
+    model = BlockingModel()
+    sessions = SessionManager(InMemorySessionStore(), new_loop(model))
+    session_id = sessions.create().id
+
+    async def scenario() -> None:
+        running = asyncio.create_task(sessions.ask(session_id, "How many orders?"))
+        await model.started.wait()
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await running
+
+    asyncio.run(scenario())
+
+    saved = sessions.load(session_id)
+    assert (saved.turn, saved.stop_reason, saved.in_turn) == (1, "cancelled", False)
+    with pytest.raises(SessionError, match="no interrupted turn"):
+        asyncio.run(sessions.resume(session_id))
 
 
 # --- Stores ---

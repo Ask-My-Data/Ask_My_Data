@@ -4,7 +4,6 @@ Rules and reasons: `docs/connectors.md`.
 """
 
 import asyncio
-import re
 import shutil
 import tempfile
 import weakref
@@ -25,6 +24,12 @@ from askmydata.connectors.base import (
     timed_out,
 )
 from askmydata.connectors.declared_schema import declared_schema
+from askmydata.connectors.names import (
+    CONTROL_CHARACTERS,
+    RESERVED_SCHEMAS,
+    checked_name,
+    without_paths,
+)
 from askmydata.connectors.restricted_duckdb import (
     connect_read_only,
     connect_writable,
@@ -35,11 +40,7 @@ from askmydata.connectors.values import ResultCollector
 from askmydata.sql import validate_query
 
 DIALECT = "duckdb"
-NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
-CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 DATABASE_FILE = "csv-sources.duckdb"
-RESERVED_SCHEMAS = frozenset({"main", "information_schema", "pg_catalog", "temp", "system"})
-ABSOLUTE_PATH = re.compile(r"(?<![\w).])/(?:[^\s/'\"]+/)+[^\s'\"]*")
 INTERRUPT_RETRY = 0.1
 READ_CSV = "SELECT * FROM read_csv(?, header = true, hive_partitioning = false, sample_size = -1)"
 
@@ -151,11 +152,6 @@ async def _stop(run: asyncio.Future[QueryResult], cursor: duckdb.DuckDBPyConnect
         run.exception()
 
 
-def without_paths(message: str) -> str:
-    """Error messages are sent to the model: absolute paths would reveal the host."""
-    return ABSOLUTE_PATH.sub("<path>", message)
-
-
 def _csv_files(root: Path) -> dict[tuple[str, str], Path]:
     files: dict[tuple[str, str], Path] = {}
     for directory in sorted(root.iterdir()):
@@ -164,21 +160,13 @@ def _csv_files(root: Path) -> dict[tuple[str, str], Path]:
             shown = f"{directory.name}/{file.name}"
             if directory.is_symlink() or file.is_symlink() or not file.is_file():
                 raise ConnectorError(f"Not a regular file: {shown}")
-            schema, table = _name(directory.name, shown), _name(file.stem, shown)
+            schema, table = checked_name(directory.name, shown), checked_name(file.stem, shown)
             if schema in RESERVED_SCHEMAS:
                 raise ConnectorError(f"Reserved directory name: {shown}")
             files[schema, table] = file.absolute()
     if not files:
         raise ConnectorError("No CSV file found in the data directory")
     return files
-
-
-def _name(name: str, shown: str) -> str:
-    if not NAME.fullmatch(name):
-        raise ConnectorError(
-            f"Invalid name in {shown}: use lowercase letters, digits and underscores"
-        )
-    return name
 
 
 def _build(

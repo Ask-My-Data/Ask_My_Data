@@ -16,14 +16,19 @@ from askmydata.harness.models import (
     ToolSpec,
     UserMessage,
 )
-from askmydata.llm.base import LLMResponse, LLMResponseError
+from askmydata.llm.base import LLMOutputLimitError, LLMResponse, LLMResponseError
 
 PROVIDER = "gemini"
 FINISHED_STATUSES = ("completed", "requires_action")
+INCOMPLETE = "incomplete"
+"""The status of a reply cut off by `max_output_tokens` (checked against the API, #22)."""
 
 
 def build_request(
-    model: str, messages: Sequence[Message], tools: Sequence[ToolSpec]
+    model: str,
+    messages: Sequence[Message],
+    tools: Sequence[ToolSpec],
+    max_output_tokens: int | None = None,
 ) -> dict[str, Any]:
     body: dict[str, Any] = {"model": model, "store": False, "input": build_steps(messages)}
     system = [message.content for message in messages if isinstance(message, SystemMessage)]
@@ -31,6 +36,8 @@ def build_request(
         body["system_instruction"] = "\n\n".join(system)
     if tools:
         body["tools"] = [declare_tool(tool) for tool in tools]
+    if max_output_tokens is not None:
+        body["generation_config"] = {"max_output_tokens": max_output_tokens}
     return body
 
 
@@ -95,6 +102,12 @@ def declare_tool(tool: ToolSpec) -> dict[str, Any]:
 def parse_response(data: dict[str, Any], model: str) -> LLMResponse:
     status = data["status"]
     if status not in FINISHED_STATUSES:
+        if status == INCOMPLETE:
+            raise LLMOutputLimitError(
+                "Gemini did not finish its reply (status: incomplete): the reply may have reached"
+                " the output token limit (max_output_tokens, set from"
+                " ContextLimits.reserved_output_tokens), which counts thinking tokens too"
+            )
         raise LLMResponseError(f"Gemini did not finish its reply (status: {str(status)[:40]})")
     steps = data["steps"]
     texts: list[str] = []

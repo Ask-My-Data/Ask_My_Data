@@ -29,6 +29,7 @@ from askmydata.harness.models import (
     ToolSpec,
     UserMessage,
 )
+from askmydata.harness.retry import NO_RETRY, OnRetry, RetryPolicy, Sleep
 from askmydata.harness.tools import Tool, ToolError, ToolRegistry
 from askmydata.harness.trace import EventLog
 from askmydata.llm import LLMAdapter, LLMError, LLMResponse
@@ -230,7 +231,13 @@ class FailingRegistry(ToolRegistry):
         super().__init__()
         self.runs = 0
 
-    async def run(self, call: ToolCall) -> ToolCallPayload:
+    async def run(
+        self,
+        call: ToolCall,
+        retry: RetryPolicy = NO_RETRY,
+        on_retry: OnRetry | None = None,
+        sleep: Sleep | None = None,
+    ) -> ToolCallPayload:
         self.runs += 1
         if self.runs == 2:
             raise RuntimeError("registry crashed")
@@ -486,7 +493,10 @@ def test_llm_errors_are_recorded_with_their_message() -> None:
 
 class LeakingAdapter:
     async def complete(
-        self, messages: Sequence[Message], tools: Sequence[ToolSpec] = ()
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[ToolSpec] = (),
+        max_output_tokens: int | None = None,
     ) -> LLMResponse:
         raise RuntimeError("row 42: alice@example.com, card 4111111111111111")
 

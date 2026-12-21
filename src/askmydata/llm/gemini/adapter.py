@@ -13,6 +13,9 @@ from askmydata.llm.gemini.wire import build_request, parse_response
 
 API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
+HTTP_TIMEOUT = 75.0
+"""A backstop for a stuck connection, longer than the loop's `llm_timeout` (60 s by default),
+which is the timeout that normally stops a model call."""
 
 
 class GeminiAdapter:
@@ -21,7 +24,7 @@ class GeminiAdapter:
         api_key: str,
         model: str = DEFAULT_MODEL,
         client: httpx.AsyncClient | None = None,
-        timeout: float = 60.0,
+        timeout: float = HTTP_TIMEOUT,
     ) -> None:
         # httpx includes invalid header values in its errors, which would expose the key.
         api_key = api_key.strip()
@@ -39,9 +42,12 @@ class GeminiAdapter:
         return cls(api_key, os.environ.get("GEMINI_MODEL", DEFAULT_MODEL))
 
     async def complete(
-        self, messages: Sequence[Message], tools: Sequence[ToolSpec] = ()
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[ToolSpec] = (),
+        max_output_tokens: int | None = None,
     ) -> LLMResponse:
-        body = build_request(self.model, messages, tools)
+        body = build_request(self.model, messages, tools, max_output_tokens)
         try:
             response = await self._client.post(
                 API_URL, json=body, headers={"x-goog-api-key": self._api_key}

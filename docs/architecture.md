@@ -124,7 +124,7 @@ Two rules shape the whole design:
 | LLM adapter | One interface for chat and tool calling. Gemini adapter calls the HTTP API directly. A mock adapter replays scripted answers for tests. | `llm/` | [ADR 0005](adr/0005-custom-harness-and-gemini-adapter.md) |
 | Tools | Declared with a name, parameter and output models and a permission, then validated and run by the registry. | `harness/tools/` | [tool-registry.md](tool-registry.md), [errors.md](errors.md) |
 | RAG | Indexes schema metadata and business documentation, then retrieves passages with their source. Never indexes table rows. | `rag/` | [ADR 0006](adr/0006-pgvector-as-vector-store.md) |
-| Connectors | One interface (`schema()`, `execute(sql)`, `capabilities`) over PostgreSQL and CSV files. | `connectors/` | [ADR 0008](adr/0008-connectors-and-layered-read-only-access.md), [connectors.md](connectors.md) |
+| Connectors | One interface (`schema()`, `execute(sql)`, `capabilities`) over PostgreSQL, CSV and SQLite files, opened from configuration by a registry. | `connectors/` | [ADR 0008](adr/0008-connectors-and-layered-read-only-access.md), [connectors.md](connectors.md) |
 | SQL policy | Parses every query and refuses what is not a single read of an allowed table. | `sql/` | [sql-validation.md](sql-validation.md) |
 
 ## How a question flows
@@ -207,20 +207,20 @@ The CLI can also run on the host with `uv`. Configuration comes from `.env` (see
 
 ## Implementation status
 
-Checked against `main` on 2026-12-17.
+Checked against `main` on 2026-12-21.
 
 | Layer | Status |
 |---|---|
 | Harness data models, loop, sessions, context window, traces | Merged |
-| Error model and user-facing failures | Merged (#24) |
+| Error model and user-facing failures, timeouts, bounded retries | Merged (#22–#24). Fault injection and the F04 acceptance test in review (#25, #26) |
 | LLM adapters (Gemini, mock) | Merged |
 | Tool registry | Merged |
-| Connectors (PostgreSQL, CSV/DuckDB), SQL validation | Merged |
+| Connectors (PostgreSQL, CSV/DuckDB, SQLite), the source registry, SQL validation | Merged (SQLite and the registry: #30) |
 | Resource limits (#36), secret isolation (#37) | Merged |
 | Agent contracts | Merged |
 | Supervisor (planning, delegation, arbitration, synthesis, acceptance test) | Merged (#12–#16) |
 | Discovery, SQL Analyst, Validator | Merged (#18–#20) |
-| RAG (indexing, hybrid search, business documentation) | In progress: schema metadata, its indexing and the hybrid search merged (#39–#41), the rest to do (#42–#48) |
+| RAG (indexing, hybrid search, business documentation) | In progress: schema metadata, its indexing and the hybrid search merged (#39–#41), business documentation ingestion merged (#44); the F05 acceptance test in review (#43), the rest to do (#42, #45–#48) |
 | Backend API | To do (#53). The `backend` service still prints its version. |
 | CLI | Skeleton only (`askmydata version`). Commands: #54, #55. |
 | Web app | To do (#56–#58) |

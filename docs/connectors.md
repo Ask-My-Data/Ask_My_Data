@@ -1,10 +1,12 @@
 # Connectors
 
 Agents reach data only through a `Connector` (`src/askmydata/connectors/base.py`): `capabilities`,
-`schema()`, `execute(sql)` and `aclose()`. PostgreSQL and CSV files answer with the same records and
-the same table names, so one question works on both sources.
+`schema()`, `execute(sql)` and `aclose()`. PostgreSQL, CSV files and SQLite files answer with the
+same records and the same table names, so one question works on every source.
 
-To add a new source, follow the [connector guide](connector-guide.md).
+Sources are described in a configuration file and opened through the registry
+([Configuration](#configuration)). To add a new kind of source, follow the
+[connector guide](connector-guide.md).
 
 ## Common rules
 
@@ -47,7 +49,10 @@ connector = await PostgresConnector.open(limits=limits)
 
 `connector.capabilities` gives the model what it must know to write a query the source accepts:
 `dialect`, `supports_joins`, and the limits `max_rows`, `max_result_chars` and `query_timeout`
-(`Capabilities.of(dialect, limits)`).
+(`Capabilities.of(dialect, limits)`). `execute_timeout` is not shown to the model: it is the
+longest one `execute` call can take before the connector stops it by itself
+(`connect_timeout + query_timeout`, plus the 5 s server grace on PostgreSQL), so that a caller's
+own timeout, such as the one of `run_sql`, can be longer ([errors.md](errors.md#timeouts)).
 
 The PostgreSQL read-only account also has its own limits, set by
 `docker/postgres/initdb/20-create-reader.sh` and checked by `check-roles.sh`: at most 20
@@ -173,3 +178,64 @@ system catalogs. Behind it:
 | Paths in DuckDB errors | replaced by `<path>` (a path containing a space is only cut at the space) |
 | `'infinity'::DATE` | returned as `9999-12-31` by the driver |
 | A query using a lot of memory for tables, joins, sorts or aggregates | `duckdb_memory_mb` stops it with an out-of-memory error; nothing spills to disk (`temp_directory` is empty) |
+
+## SQLite files (`SqliteConnector`)
+
+`SqliteConnector.open(path, limits)` reads one SQLite file. Its tables are named after the file:
+`ecommerce.sqlite` gives `ecommerce.orders`. The file name and table names follow the CSV rule
+(lowercase letters, digits, underscores; not `main`, `temp`...), and the file must be a regular
+file, not a link. Code: `connectors/sqlite.py`, `connectors/sqlite_schema.py`.
+
+- **Schema**: read once when the source opens. Types are the declared ones (`ANY` when none),
+  `nullable` comes from `NOT NULL`, and primary and foreign keys from the file itself, in their
+  declared order. A foreign key that names no column points to the primary key of its table.
+  Column names, foreign key targets included, may not hold control characters: they reach the
+  model.
+- **Queries**: each one runs on its own connection, so queries run in parallel and stop one by
+  one. The connection is an empty in-memory database that attaches the file read-only and
+  immutable (`mode=ro&immutable=1`) under the schema name, then allows no other attached
+  database. Immutable means SQLite takes no lock and writes no file next to the database, so a
+  program writing to the file never blocks a query.
+- **WAL mode**: a database in WAL mode is refused when the source opens, with a message to
+  convert it (`PRAGMA journal_mode=DELETE`). SQLite would create `-wal` and `-shm` files next to
+  it even read-only, and an immutable read ignores the data still in the `-wal` file. The mode is
+  read from the file header (bytes 18 and 19).
+- **Authorizer**: before the query runs, SQLite is told to allow only reads of tables, function
+  calls and `WITH RECURSIVE`. Writes, temporary tables and views, `ATTACH`, `PRAGMA`, `VACUUM`
+  and the internal `sqlite_` tables are refused by SQLite itself, even if validation missed them.
+  Extensions are never enabled, so `load_extension` cannot run. `fts3_tokenizer` is refused
+  too (by validation and by the authorizer): it returns a memory address.
+- **Limits**: one value (string or blob, such as `randomblob(n)`) is capped at 10 MB
+  (`MAX_VALUE_BYTES`). `query_timeout` and cancellation stop the query inside SQLite: a progress
+  handler checks a stop flag every 1,000 steps, even for a query that starts late.
+- **Errors**: paths in SQLite errors (`unable to open database: file:///...`) are replaced by
+  `<path>`.
+
+## Configuration
+
+`connectors/registry.py` opens sources described by a TOML file, one table per source:
+
+```toml
+[sources.shop]
+type = "sqlite"
+path = "data/shop/ecommerce.sqlite"   # relative to this file
+
+[sources.files]
+type = "csv"
+path = "data"
+
+[sources.warehouse]
+type = "postgres"                    # reached through the PG* variables
+```
+
+```python
+sources = load_sources(Path("sources.toml"))
+connector = await open_source(sources["shop"], limits)
+```
+
+- Each `type` has a configuration model that refuses unknown fields: a password written in the
+  file is refused, and PostgreSQL only uses the `PG*` variables.
+- An unreadable file, an unknown type or an invalid field raises `SourceConfigError`
+  (`source_config`, [errors.md](errors.md)).
+- A new kind of source is added with `register_connector(type, config_model, opener)`; the
+  supervisor and the agents only see the `Connector` it opens.

@@ -23,6 +23,10 @@ PREVIEW_CHARS = 8_000
 """At most this many rows, and characters of rows as JSON, are shown to the model; the log
 keeps them all."""
 
+TIMEOUT_MARGIN = 5.0
+"""Seconds the tool waits past the connector's own `execute_timeout`, so the connector's
+"ran longer than N seconds" message reaches the model before the tool timeout fires."""
+
 
 class RunSqlParams(Record):
     sql: NonEmptyStr
@@ -92,4 +96,5 @@ def sql_tool(connector: Connector, log: QueryLog) -> Tool[RunSqlParams, SqlPrevi
         output=SqlPreview,
         permission="read_data",
         run=run_sql,
+        timeout=connector.capabilities.execute_timeout + TIMEOUT_MARGIN,
     )
