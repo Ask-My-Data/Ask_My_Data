@@ -11,7 +11,7 @@ Check the status of the linked issues before relying on a line.
 
 | Limitation | Detail | Removed by |
 |---|---|---|
-| Only part of the system is built | The harness, connectors, SQL validation and agent contracts exist, and so do the supervisor (planning, delegation, arbitration, synthesis) and the technical RAG (schema metadata, indexing, hybrid search). The Validator is in review. Discovery, the SQL Analyst, the business RAG, the backend API and the Web app are not merged. The CLI only has `version`. | #18, #19, #20, #42–#48, #53–#58 |
+| Only part of the system is built | The harness, error model, connectors, SQL validation and agent contracts exist, and so do the supervisor (planning, delegation, arbitration, synthesis), the three agents (Discovery, SQL Analyst, Validator), the technical RAG (schema metadata, indexing, hybrid search) and the ingestion of business documents. The rest of the business RAG (chunking, reindexing, citations), the backend API and the Web app are not merged. The CLI only has `version`. | #45–#48, #53–#58 |
 | No authentication | The API is meant to listen on `127.0.0.1` only. Exposing it on a network needs authentication and a new decision (ADR 0007). | A new issue |
 | One model provider | Only Gemini is implemented. Other providers are planned for the benchmark baselines only. | #70 |
 | Questions and data leave the machine | Gemini is a hosted service: the question, the schema and the rows shown to the model are sent to it. Limits on rows shown to the model reduce this. | #19, #36 |

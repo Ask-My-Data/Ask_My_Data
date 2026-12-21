@@ -207,19 +207,20 @@ The CLI can also run on the host with `uv`. Configuration comes from `.env` (see
 
 ## Implementation status
 
-Checked against `main` on 2026-12-14.
+Checked against `main` on 2026-12-21.
 
 | Layer | Status |
 |---|---|
 | Harness data models, loop, sessions, context window, traces | Merged |
+| Error model and user-facing failures, timeouts, bounded retries, fault injection | Merged (#22–#25). The F04 acceptance test in review (#26) |
 | LLM adapters (Gemini, mock) | Merged |
 | Tool registry | Merged |
-| Connectors (PostgreSQL, CSV/DuckDB), SQL validation | Merged |
+| Connectors (PostgreSQL, CSV/DuckDB, SQLite), the source registry, SQL validation | Merged (SQLite and the registry: #30) |
 | Resource limits (#36), secret isolation (#37) | Merged |
 | Agent contracts | Merged |
-| Supervisor | In progress (planning #12, delegation #13 and arbitration #14 merged; synthesis #15 and the acceptance test #16 in review) |
-| Discovery, SQL Analyst, Validator | In progress: SQL Analyst merged (#19), Validator #20 in review, Discovery to do (#18) |
-| RAG (indexing, hybrid search, business documentation) | In progress: schema metadata and its indexing merged (#39, #40), hybrid search #41 in review, the rest to do (#42–#48) |
+| Supervisor (planning, delegation, arbitration, synthesis, acceptance test) | Merged (#12–#16) |
+| Discovery, SQL Analyst, Validator | Merged (#18–#20) |
+| RAG (indexing, hybrid search, business documentation) | In progress: schema metadata, its indexing and the hybrid search merged (#39–#41), business documentation ingestion merged (#44); the F05 acceptance test in review (#43), the rest to do (#42, #45–#48) |
 | Backend API | To do (#53). The `backend` service still prints its version. |
 | CLI | Skeleton only (`askmydata version`). Commands: #54, #55. |
 | Web app | To do (#56–#58) |
@@ -231,7 +232,6 @@ Update this table when a piece is merged.
 
 These are not decided yet and have no ADR:
 
-- Embedding model and the hybrid ranking method (#40, #41).
 - Template engine and chart library of the Web app (#56, #82).
 - Whether several API workers share sessions (ADR 0002 notes that this needs a lock in the
   store).
