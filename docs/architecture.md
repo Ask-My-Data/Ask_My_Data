@@ -126,6 +126,7 @@ Two rules shape the whole design:
 | RAG | Indexes schema metadata and business documentation, then retrieves passages with their source. Never indexes table rows. | `rag/` | [ADR 0006](adr/0006-pgvector-as-vector-store.md) |
 | Connectors | One interface (`schema()`, `execute(sql)`, `capabilities`) over PostgreSQL and CSV files. | `connectors/` | [ADR 0008](adr/0008-connectors-and-layered-read-only-access.md), [connectors.md](connectors.md) |
 | SQL policy | Parses every query and refuses what is not a single read of an allowed table. | `sql/` | [sql-validation.md](sql-validation.md) |
+| Benchmark | The frozen question corpus and its loader; the runner and the scorer come with #69 and #72. Never given to the system under test. | `benchmark/` | [benchmark-protocol.md](evaluation/benchmark-protocol.md) |
 
 ## How a question flows
 

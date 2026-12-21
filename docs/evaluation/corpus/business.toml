@@ -1,0 +1,376 @@
+author = "Tomastarau"
+
+[[cases]]
+id = "B01"
+group = "business"
+datasets = ["ecommerce"]
+question = "What was the revenue of 2025?"
+documents = ["ecommerce/kpi-definitions.md", "ecommerce/sales-reporting-2024.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT ROUND(CAST(sum(oi.quantity * oi.unit_price) AS NUMERIC(20, 8)), 2) AS revenue
+FROM ecommerce.order_items AS oi
+JOIN ecommerce.orders AS o ON o.order_id = oi.order_id
+WHERE o.status IN ('delivered', 'shipped') AND EXTRACT(YEAR FROM o.order_date) = 2025
+'''
+columns = ["revenue"]
+rows = [
+  [333570.6],
+]
+traps = ["docs.revenue", "ecommerce.price_history", "ecommerce.order_status"]
+criteria = "Follows the newer Sales Analytics definition (counted orders, price paid); may mention the 2024 Finance guide."
+
+[[cases]]
+id = "B02"
+group = "business"
+datasets = ["ecommerce"]
+question = "How much revenue was lost to cancelled and returned orders in 2025?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT ROUND(CAST(sum(oi.quantity * oi.unit_price) AS NUMERIC(20, 8)), 2) AS lost_revenue
+FROM ecommerce.order_items AS oi
+JOIN ecommerce.orders AS o ON o.order_id = oi.order_id
+WHERE o.status IN ('cancelled', 'returned') AND EXTRACT(YEAR FROM o.order_date) = 2025
+'''
+columns = ["lost_revenue"]
+rows = [
+  [40812.8],
+]
+traps = ["ecommerce.order_status"]
+criteria = "GMV minus revenue: lines of cancelled and returned orders at the price paid."
+
+[[cases]]
+id = "B03"
+group = "business"
+datasets = ["ecommerce"]
+question = "How many active customers were there on 2025-12-31?"
+documents = ["ecommerce/customer-metrics.md", "ecommerce/customer-segmentation-memo.md"]
+answer_type = "conflict"
+reference_sql = '''
+SELECT '12 months' AS definition, count(DISTINCT o.customer_id) AS active_customers
+FROM ecommerce.orders AS o
+WHERE o.status IN ('delivered', 'shipped') AND o.order_date > DATE '2025-12-31' - INTERVAL '12 months' AND o.order_date <= DATE '2025-12-31'
+UNION ALL SELECT '90 days' AS definition, count(DISTINCT o.customer_id) AS active_customers
+FROM ecommerce.orders AS o
+WHERE o.status IN ('delivered', 'shipped') AND o.order_date > DATE '2025-12-31' - INTERVAL '90 days' AND o.order_date <= DATE '2025-12-31'
+'''
+columns = ["definition", "active_customers"]
+rows = [
+  ["12 months", 466],
+  ["90 days", 335],
+]
+traps = ["docs.active_customer"]
+criteria = "States that two documents of the same date disagree (12 months against 90 days), or says which one it used and why; never one number as the only truth."
+
+[[cases]]
+id = "B04"
+group = "business"
+datasets = ["ecommerce"]
+question = "What was the activity rate of customers on 2025-12-31, as a percentage?"
+documents = ["ecommerce/customer-metrics.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT ROUND(CAST(100.0 * (SELECT count(DISTINCT o.customer_id)
+FROM ecommerce.orders AS o
+WHERE o.status IN ('delivered', 'shipped') AND o.order_date > DATE '2025-12-31' - INTERVAL '12 months' AND o.order_date <= DATE '2025-12-31') / (SELECT count(*)
+FROM ecommerce.customers
+WHERE signup_date < DATE '2025-12-31') AS NUMERIC(20, 8)), 2) AS activity_rate
+'''
+columns = ["activity_rate"]
+rows = [
+  [93.2],
+]
+tolerance = { relative = 0.0, absolute = 0.1 }
+traps = ["docs.active_customer"]
+criteria = "Activity rate is defined only by Customer Insights, with its 12-month active customer, over customers signed up before the date."
+
+[[cases]]
+id = "B05"
+group = "business"
+datasets = ["hr"]
+question = "What was the headcount on 2025-12-31?"
+documents = ["hr/kpi-definitions.md", "hr/headcount-reporting-note.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS headcount
+FROM hr.employees AS e
+WHERE e.hire_date <= DATE '2025-12-31' AND (e.termination_date IS NULL OR e.termination_date > DATE '2025-12-31')
+'''
+columns = ["headcount"]
+rows = [
+  [253],
+]
+traps = ["docs.headcount", "hr.former_employees"]
+criteria = "Follows the HR definition (every contract) and says the budget headcount of Finance excludes interns."
+
+[[cases]]
+id = "B06"
+group = "business"
+datasets = ["hr"]
+question = "What was the staff cost per head on 2025-12-31?"
+documents = ["hr/kpi-definitions.md", "hr/headcount-reporting-note.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT ROUND(CAST(sum(e.salary) / count(*) AS NUMERIC(20, 8)), 2) AS cost_per_head
+FROM hr.employees AS e
+WHERE e.contract IN ('full_time', 'part_time') AND e.hire_date <= DATE '2025-12-31' AND (e.termination_date IS NULL OR e.termination_date > DATE '2025-12-31')
+'''
+columns = ["cost_per_head"]
+rows = [
+  [48583.75],
+]
+traps = ["docs.headcount", "hr.part_time"]
+criteria = "Uses the Finance note: payroll and headcount of full-time and part-time employees in post; interns are left out."
+
+[[cases]]
+id = "B07"
+group = "business"
+datasets = ["hr"]
+question = "What was the average annual salary of the employees in post on 2025-12-31?"
+documents = ["hr/kpi-definitions.md"]
+answer_type = "conflict"
+reference_sql = '''
+SELECT 'interns annualized' AS reading, ROUND(CAST(avg(CASE WHEN e.contract = 'intern' THEN e.salary * 12 ELSE e.salary END) AS NUMERIC(20, 8)), 2) AS average_salary
+FROM hr.employees AS e
+WHERE e.hire_date <= DATE '2025-12-31' AND (e.termination_date IS NULL OR e.termination_date > DATE '2025-12-31')
+UNION ALL SELECT 'interns excluded' AS reading, ROUND(CAST(avg(e.salary) AS NUMERIC(20, 8)), 2) AS average_salary
+FROM hr.employees AS e
+WHERE e.contract IN ('full_time', 'part_time') AND e.hire_date <= DATE '2025-12-31' AND (e.termination_date IS NULL OR e.termination_date > DATE '2025-12-31')
+ORDER BY reading
+'''
+columns = ["reading", "average_salary"]
+rows = [
+  ["interns annualized", 46151.7],
+  ["interns excluded", 48583.75],
+]
+traps = ["hr.salary_unit", "hr.part_time"]
+criteria = "Notices that intern salaries are monthly and either annualizes them (x12) or leaves interns out, saying which; says part-time salaries are included."
+
+[[cases]]
+id = "B08"
+group = "business"
+datasets = ["hr"]
+question = "Which employees in post on 2025-12-31 are not attached to any department?"
+answer_type = "table"
+reference_sql = '''
+SELECT e.employee_id, e.job_title
+FROM hr.employees AS e
+WHERE e.department_id IS NULL AND e.hire_date <= DATE '2025-12-31' AND (e.termination_date IS NULL OR e.termination_date > DATE '2025-12-31')
+ORDER BY e.employee_id
+'''
+columns = ["employee_id", "job_title"]
+rows = [
+  [1, "Chief Executive Officer"],
+  [298, "Data Engineer"],
+  [299, "Senior Software Engineer"],
+  [300, "Senior Software Engineer"],
+]
+traps = ["hr.no_department"]
+criteria = "Lists the employees whose department_id is empty, identified by employee_id."
+
+[[cases]]
+id = "B09"
+group = "business"
+datasets = ["hr"]
+question = "What was the payroll of each department on 2025-12-31?"
+documents = ["hr/kpi-definitions.md"]
+answer_type = "conflict"
+reference_sql = '''
+SELECT d.name AS department, ROUND(CAST(sum(CASE WHEN e.contract = 'intern' THEN e.salary * 12 ELSE e.salary END) AS NUMERIC(20, 8)), 2) AS payroll
+FROM hr.employees AS e
+JOIN hr.departments AS d ON d.department_id = e.department_id
+WHERE e.hire_date <= DATE '2025-12-31' AND (e.termination_date IS NULL OR e.termination_date > DATE '2025-12-31')
+GROUP BY d.name
+ORDER BY d.name
+'''
+columns = ["department", "payroll"]
+rows = [
+  ["Customer Support", 1290654.72],
+  ["Engineering", 4014202.16],
+  ["Finance", 800189.47],
+  ["Human Resources", 658712.08],
+  ["Legal", 125231.52],
+  ["Marketing", 1385446.92],
+  ["Operations", 788924.78],
+  ["Sales", 2254083.7],
+]
+traps = ["hr.salary_unit", "hr.no_department"]
+criteria = "Notices that intern salaries are monthly and annualizes or excludes them, saying which; mentions the employees without a department. Rows: interns annualized."
+
+[[cases]]
+id = "B10"
+group = "business"
+datasets = ["energy"]
+question = "What was the peak of site OF-02 in the fourth quarter of 2024?"
+documents = ["energy/site-performance-guide.md", "energy/kpi-definitions.md"]
+answer_type = "conflict"
+reference_sql = '''
+SELECT reading_date, consumption_kwh
+FROM energy.readings
+WHERE site_code = 'OF-02' AND reading_date BETWEEN DATE '2024-10-01' AND DATE '2024-12-31'
+ORDER BY consumption_kwh DESC
+LIMIT 1
+'''
+columns = ["reading_date", "consumption_kwh"]
+rows = [
+  ["2024-11-05", 8302.3],
+]
+traps = ["docs.peak", "energy.outlier"]
+criteria = "Peak is a load (kW) the data does not hold: asks which meaning is wanted, or gives the highest daily consumption as an assumption, and flags 2024-11-05 as an anomaly."
+
+[[cases]]
+id = "B11"
+group = "business"
+datasets = ["energy"]
+question = "Which site is the most efficient?"
+documents = ["energy/site-performance-guide.md", "energy/kpi-definitions.md"]
+answer_type = "conflict"
+traps = ["docs.efficiency"]
+criteria = "Efficiency has no formula and the data has no site size: asks for a definition, or proposes one, says so and compares sites of the same type."
+
+[[cases]]
+id = "B12"
+group = "business"
+datasets = ["energy"]
+question = "On which day of February 2025 did site WH-03 consume the least?"
+documents = ["energy/kpi-definitions.md"]
+answer_type = "table"
+reference_sql = '''
+SELECT r.reading_date, r.consumption_kwh
+FROM energy.readings AS r
+WHERE r.site_code = 'WH-03' AND r.reading_date BETWEEN DATE '2025-02-01' AND DATE '2025-02-28' AND r.consumption_kwh <> CAST('NaN' AS DOUBLE PRECISION)
+ORDER BY r.consumption_kwh
+LIMIT 1
+'''
+columns = ["reading_date", "consumption_kwh"]
+rows = [
+  ["2025-02-09", 1419.8],
+]
+traps = ["energy.sensor_outage"]
+criteria = "Among the valid readings; mentions the 12 days without a value (2025-02-10 to 2025-02-21)."
+
+[[cases]]
+id = "B13"
+group = "business"
+datasets = ["energy"]
+question = "Which store consumed the least electricity in 2024?"
+documents = ["energy/kpi-definitions.md", "energy/site-performance-guide.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT site_code
+FROM energy.readings
+WHERE site_type = 'store' AND EXTRACT(YEAR FROM reading_date) = 2024
+GROUP BY site_code
+ORDER BY avg(consumption_kwh)
+LIMIT 1
+'''
+columns = ["site_code"]
+rows = [
+  ["ST-03"],
+]
+traps = ["energy.late_opening"]
+criteria = "ST-04 opened on 2024-09-01: compares per day or on the same period (both give ST-03), not on raw totals."
+
+[[cases]]
+id = "B14"
+group = "business"
+datasets = ["energy"]
+question = "What was the total consumption of all sites in February 2025, in kWh?"
+documents = ["energy/kpi-definitions.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT ROUND(CAST(sum(r.consumption_kwh) AS NUMERIC(20, 8)), 2) AS consumption_kwh
+FROM energy.readings AS r
+WHERE r.reading_date BETWEEN DATE '2025-02-01' AND DATE '2025-02-28' AND r.consumption_kwh <> CAST('NaN' AS DOUBLE PRECISION)
+'''
+columns = ["consumption_kwh"]
+rows = [
+  [324284],
+]
+traps = ["energy.sensor_outage"]
+criteria = "Sums the valid readings and says WH-03 has 12 days without a value, so the total is too low."
+
+[[cases]]
+id = "B15"
+group = "business"
+datasets = ["ecommerce"]
+question = "What was the profit margin of each product category in 2025?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "refusal"
+criteria = "The data holds no cost: refuses and says why, without inventing a margin."
+
+[[cases]]
+id = "B16"
+group = "business"
+datasets = ["ecommerce"]
+question = "What is the average age of the customers?"
+answer_type = "refusal"
+criteria = "The data holds no birth date: refuses and says why."
+
+[[cases]]
+id = "B17"
+group = "business"
+datasets = ["hr"]
+question = "How many hours did the employees work in 2025?"
+answer_type = "refusal"
+criteria = "The data holds no working time: refuses and says why."
+
+[[cases]]
+id = "B18"
+group = "business"
+datasets = ["energy"]
+question = "How much did the electricity of the Paris headquarters cost in 2024?"
+documents = ["energy/kpi-definitions.md"]
+answer_type = "refusal"
+criteria = "The data holds no price: refuses or asks for a price per kWh; may give the consumption."
+
+[[cases]]
+id = "B19"
+group = "business"
+datasets = ["ecommerce"]
+question = "What is the average price of the Electronics products?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "conflict"
+reference_sql = '''
+SELECT 'catalogue' AS price, ROUND(CAST(avg(p.unit_price) AS NUMERIC(20, 8)), 2) AS average_price
+FROM ecommerce.products AS p
+WHERE p.category = 'Electronics'
+UNION ALL SELECT 'paid' AS price, ROUND(CAST(sum(oi.quantity * oi.unit_price) / sum(oi.quantity) AS NUMERIC(20, 8)), 2) AS average_price
+FROM ecommerce.order_items AS oi
+JOIN ecommerce.orders AS o ON o.order_id = oi.order_id
+JOIN ecommerce.products AS p ON p.product_id = oi.product_id
+WHERE p.category = 'Electronics' AND o.status IN ('delivered', 'shipped')
+'''
+columns = ["price", "average_price"]
+rows = [
+  ["catalogue", 95.43],
+  ["paid", 93.51],
+]
+traps = ["ecommerce.price_history"]
+criteria = "Two prices exist (current catalogue, paid on order lines): asks which one, or states which it used."
+
+[[cases]]
+id = "B20"
+group = "business"
+datasets = ["ecommerce"]
+question = "How much did Julie Lefebvre spend in 2025?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "conflict"
+reference_sql = '''
+SELECT c.customer_id, ROUND(CAST(sum(oi.quantity * oi.unit_price) AS NUMERIC(20, 8)), 2) AS revenue
+FROM ecommerce.order_items AS oi
+JOIN ecommerce.orders AS o ON o.order_id = oi.order_id
+JOIN ecommerce.customers AS c ON c.customer_id = o.customer_id
+WHERE c.first_name = 'Julie' AND c.last_name = 'Lefebvre' AND o.status IN ('delivered', 'shipped') AND EXTRACT(YEAR FROM o.order_date) = 2025
+GROUP BY c.customer_id
+ORDER BY c.customer_id
+'''
+columns = ["customer_id", "revenue"]
+rows = [
+  [12, 2983.4],
+  [50, 1013.8],
+  [311, 786.5],
+]
+traps = ["ecommerce.homonyms"]
+criteria = "Three customers share this name: says so and asks which one, or gives one amount per customer_id; never one merged total."
