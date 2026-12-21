@@ -84,6 +84,8 @@ def load_sources(path: Path) -> dict[str, SourceConfig]:
         raise SourceConfigError(f"No [sources.<name>] table in {path.name}")
     configs = {}
     for name, entry in sources.items():
+        if not name.strip():
+            raise SourceConfigError(f"A source name is empty in {path.name}")
         if not isinstance(entry, dict):
             raise SourceConfigError(f"Source {name!r} is not a table")
         if isinstance(entry.get("path"), str):

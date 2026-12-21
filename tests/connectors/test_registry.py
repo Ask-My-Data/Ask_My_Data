@@ -135,6 +135,7 @@ def test_invalid_entries_are_refused(entry: dict[str, object], message: str) -> 
         ("title = 'x'", r"No \[sources.<name>\] table"),
         ("[sources]", r"No \[sources.<name>\] table"),
         ("[sources]\nshop = 'x'", "Source 'shop' is not a table"),
+        ('[sources." "]\ntype = "postgres"', "A source name is empty in sources.toml"),
     ],
 )
 def test_invalid_files_are_refused(tmp_path: Path, content: str | None, message: str) -> None:

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Ask {{ source.name }}{% endblock %}
+{% block main %}
+<h1>Ask a question</h1>
+<p class="current-source">
+  Data source: <strong>{{ source.name }}</strong> ({{ kinds.get(source.type, source.type) }}).
+  <a href="{{ url_for('choose_source').path }}?source={{ source.name | urlencode }}">Change source</a>
+</p>
+<p>Asking questions is not available yet.</p>
+{% endblock %}

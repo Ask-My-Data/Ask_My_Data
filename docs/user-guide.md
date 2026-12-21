@@ -4,7 +4,7 @@ Ask My Data answers questions about your data in natural language and shows how 
 SQL that was executed, the sources used, and the steps of the agents.
 
 > **State of this guide.** It describes what exists in `main` today. The question and trace
-> commands and the Web app are not merged yet: their sections are marked **Planned** and must be
+> commands and most of the Web app are not merged yet: their sections are marked **Planned** and must be
 > completed when each pull request is merged (see [Completing this guide](#completing-this-guide)).
 > For the limits of the system, see [known-limitations.md](known-limitations.md).
 
@@ -14,6 +14,7 @@ SQL that was executed, the sources used, and the steps of the agents.
 |---|---|
 | PostgreSQL | A database you connect to with a read-only account |
 | CSV files | A folder `<schema>/<table>.csv`, loaded into a local DuckDB database |
+| SQLite | A database file, opened read-only |
 
 The demo ships with three synthetic datasets (`ecommerce`, `hr`, `energy`), described in
 [datasets.md](datasets.md). The system only reads data: it never changes it.
@@ -92,9 +93,24 @@ result to CSV or JSON, and browsing or searching past sessions.
 
 ## Web app
 
-**Planned** (#56 to #58). When merged, document here:
+Start it with `uv run uvicorn --factory askmydata.api.app:create_app --host 127.0.0.1 --port 8000`
+and open `http://127.0.0.1:8000/` ([web.md](web.md)).
 
-- choosing or configuring a source;
+### Choosing a data source
+
+The home page lists the sources of the configuration file (`sources.toml`, or the file named by
+`ASKMYDATA_SOURCES`), each with its kind (CSV files, PostgreSQL, SQLite file). Choose one and
+select **Use this source**. The next page shows the chosen source; **Change source** goes back to
+the list with that source still selected. To add a source, add it to the configuration file
+([connectors.md](connectors.md#configuration)) and reload the page.
+
+With the keyboard: Tab moves to the list, the arrow keys change the selected source, Tab then
+Enter confirms. **Skip to main content**, the first link of every page, jumps over the header.
+
+### Planned
+
+**Planned** (#57, #58 and later). When merged, document here:
+
 - asking a question and reading the table of results;
 - the details panel: agent steps, executed SQL, RAG sources and metrics;
 - charts and their text alternatives (#82, #62);
