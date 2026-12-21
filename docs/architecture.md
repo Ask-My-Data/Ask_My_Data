@@ -212,7 +212,7 @@ Checked against `main` on 2026-12-21.
 | Layer | Status |
 |---|---|
 | Harness data models, loop, sessions, context window, traces | Merged |
-| Error model and user-facing failures, timeouts, bounded retries | Merged (#22–#24). Fault injection and the F04 acceptance test in review (#25, #26) |
+| Error model and user-facing failures, timeouts, bounded retries, fault injection | Merged (#22–#25). The F04 acceptance test in review (#26) |
 | LLM adapters (Gemini, mock) | Merged |
 | Tool registry | Merged |
 | Connectors (PostgreSQL, CSV/DuckDB, SQLite), the source registry, SQL validation | Merged (SQLite and the registry: #30) |
