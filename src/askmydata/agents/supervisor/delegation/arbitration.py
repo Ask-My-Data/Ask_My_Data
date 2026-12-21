@@ -34,16 +34,25 @@ class RetryBudget:
 
 
 def decide(
-    cause: ArbitrationCause, count: int, limits: DelegationLimits, budget: RetryBudget
+    cause: ArbitrationCause,
+    count: int,
+    limits: DelegationLimits,
+    budget: RetryBudget,
+    *,
+    retryable: bool = True,
 ) -> Decision:
     """Decide after a failure. Uses one unit of `budget` when the decision is not `fail`.
 
     `count` is what the cause's limit counts: the runs of the step in a row for `agent_error`,
-    the checks of the result for `rejected_by_validator`.
+    the checks of the result for `rejected_by_validator`. `retryable` says whether the root
+    cause of an `agent_error` can pass on a new run (`askmydata.errors.is_retryable`).
     """
     match cause:
         case "input_error" | "unexpected_error":
             # The same inputs would fail the same way, and a bug must not be hidden by a retry.
+            return Decision("fail")
+        case "agent_error" if not retryable:
+            # A missing API key or a reply cut off at the token limit fails the same way again.
             return Decision("fail")
         case "agent_error":
             action: ArbitrationDecision = "retry"

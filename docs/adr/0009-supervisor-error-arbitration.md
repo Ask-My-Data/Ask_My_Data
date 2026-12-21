@@ -24,7 +24,10 @@ result can only be fixed by the agent that produced it, with the reasons for the
    exception). Decisions: `retry`, `rerun_step`, `fail`.
 2. **What is retried:**
    - `agent_error`: the same step with the same input, up to `max_runs_per_input` runs (2). Model
-     answers vary, so a second run often succeeds.
+     answers vary, so a second run often succeeds. *Amended by #26:* only when the root cause
+     of the `AgentError` is retryable (ADR 0012); a step that fails because of `LLMConfigError`
+     or `LLMOutputLimitError`, for example, fails at once, since a new run would fail the same
+     way. The `arbitration` event then records the root cause's type as `error_type`.
    - `rejected_by_validator`: the "alternative" is to go back to the `sql_analyst` step that
      produced the result, with the validator's reasons in a new optional `feedback` field of
      `SQLAnalystInput`, then check the new result, up to `max_validation_rounds` checks (2).

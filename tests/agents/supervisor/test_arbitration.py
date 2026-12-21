@@ -45,3 +45,10 @@ def test_the_step_limit_is_checked_before_the_budget() -> None:
 
     assert decide("agent_error", 2, LIMITS, budget) == Decision("fail", "max_runs_per_input")
     assert budget.left == 1
+
+
+def test_an_agent_error_whose_cause_is_not_retryable_fails_at_once() -> None:
+    budget = RetryBudget(4)
+
+    assert decide("agent_error", 1, LIMITS, budget, retryable=False) == Decision("fail")
+    assert budget.left == 4  # nothing used

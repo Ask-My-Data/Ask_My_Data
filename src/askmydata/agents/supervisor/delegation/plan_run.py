@@ -27,6 +27,7 @@ from askmydata.agents.supervisor.delegation.models import (
 )
 from askmydata.agents.supervisor.delegation.tracking import Tracker
 from askmydata.agents.supervisor.planning.plan import Plan, SubTask
+from askmydata.errors import is_retryable, root_cause
 
 
 class PlanRun:
@@ -120,8 +121,11 @@ class PlanRun:
             try:
                 return await self._delegate(step, agent, request)
             except AgentError as error:
-                decision = decide("agent_error", tries, self.limits, self.budget)
-                self.tracker.arbitration(step, "agent_error", decision, error=error)
+                cause = root_cause(error)  # only a retryable cause can pass on a new run
+                decision = decide(
+                    "agent_error", tries, self.limits, self.budget, retryable=is_retryable(cause)
+                )
+                self.tracker.arbitration(step, "agent_error", decision, error=cause)
                 if decision.action == "fail":
                     failure = StepFailedError(step.id, str(error))
                     self.tracker.failed(step, failure)
