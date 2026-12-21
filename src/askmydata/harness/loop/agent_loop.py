@@ -11,18 +11,17 @@ replace it (ADR 0002).
 from __future__ import annotations
 
 import asyncio
-import logging
-import time
-from collections.abc import Sequence
 
 from askmydata.harness.context import ContextExhaustedError, fit_context
 from askmydata.harness.loop.ending import (
     STOPPED_BY_CANCEL,
     STOPPED_BY_ERROR,
     answer_pending_calls,
+    record_end,
     without_provider_data,
 )
 from askmydata.harness.loop.limits import LoopLimits
+from askmydata.harness.loop.model_call import call_model
 from askmydata.harness.models import (
     EventPayload,
     LLMCallPayload,
@@ -32,14 +31,14 @@ from askmydata.harness.models import (
     SessionState,
     StopReason,
     SystemMessage,
+    ToolCall,
     ToolCallPayload,
     ToolMessage,
 )
+from askmydata.harness.retry import Sleep
 from askmydata.harness.tools import ToolRegistry, not_executed
-from askmydata.harness.trace import EventLog, error_payload
-from askmydata.llm import LLMAdapter, LLMResponse, LLMTimeoutError
-
-logger = logging.getLogger(__name__)
+from askmydata.harness.trace import EventLog, error_payload, retry_payload
+from askmydata.llm import LLMAdapter
 
 
 class AgentLoop:
@@ -53,6 +52,7 @@ class AgentLoop:
         trace: EventLog,
         limits: LoopLimits | None = None,
         system_prompt: str | None = None,
+        sleep: Sleep | None = None,
     ) -> None:
         self.agent = agent  # identifies the agent in the trace
         self.system_prompt = system_prompt  # sent first on every model call, never stored
@@ -60,6 +60,7 @@ class AgentLoop:
         self.tools = tools
         self.trace = trace
         self.limits = limits or LoopLimits()
+        self.sleep = sleep  # waits between retries; `retry.wait` when None
 
     async def run(self, state: SessionState) -> StopReason:
         """Run until a stop condition is met, updating `state` along the way.
@@ -88,12 +89,12 @@ class AgentLoop:
         except asyncio.CancelledError:
             unanswered = answer_pending_calls(state, STOPPED_BY_CANCEL)
             state.finish("cancelled")
-            self._record_end(state, "cancelled", None, unanswered)
+            record_end(self.trace, self.agent, state, "cancelled", None, unanswered)
             raise
         except Exception as error:
             unanswered = answer_pending_calls(state, STOPPED_BY_ERROR)
             state.finish("error")
-            self._record_end(state, "error", error, unanswered)
+            record_end(self.trace, self.agent, state, "error", error, unanswered)
             raise
 
         state.finish(stop_reason)
@@ -113,16 +114,22 @@ class AgentLoop:
             except ContextExhaustedError as error:
                 self._record(state, error_payload(error))
                 return "context_exhausted"
-            state.llm_calls += 1
-            start = time.perf_counter()
-            response = await self._complete(messages)
+            response, duration_ms = await call_model(
+                self.llm,
+                messages,
+                self.tools.specs(),
+                self.limits,
+                state,
+                lambda payload: self._record(state, payload),
+                self.sleep,
+            )
             reply = response.message
             self._record(
                 state,
                 LLMCallPayload(
                     model=response.model,
                     usage=response.usage,
-                    duration_ms=(time.perf_counter() - start) * 1000,
+                    duration_ms=duration_ms,
                     reply=without_provider_data(reply),
                 ),
             )
@@ -136,7 +143,7 @@ class AgentLoop:
             for call in reply.tool_calls:
                 if state.tool_calls < self.limits.max_tool_calls:
                     state.tool_calls += 1
-                    event = await self.tools.run(call)
+                    event = await self._run_tool(state, call)
                     observation = event.observation
                 else:
                     budget_exhausted = True
@@ -150,50 +157,21 @@ class AgentLoop:
 
         return "max_iterations"
 
-    async def _complete(self, messages: Sequence[Message]) -> LLMResponse:
-        """One model call, stopped after `llm_timeout` with an `LLMTimeoutError`."""
-        timeout = self.limits.llm_timeout
-        scope = asyncio.timeout(timeout)
-        try:
-            async with scope:
-                return await self.llm.complete(
-                    messages,
-                    self.tools.specs(),
-                    max_output_tokens=self.limits.context.reserved_output_tokens,
-                )
-        except TimeoutError as error:
-            if not scope.expired():
-                raise  # raised by the adapter itself, not by this timeout
-            raise LLMTimeoutError(f"The model did not answer within {timeout:g} seconds") from error
+    async def _run_tool(self, state: SessionState, call: ToolCall) -> ToolCallPayload:
+        """One tool call, run again after a retryable failure; each retry is recorded."""
+        policy = self.limits.tool_retry
+
+        def on_retry(failed: int, error: Exception, delay: float) -> None:
+            payload = retry_payload("tool", failed, policy.max_attempts, error, delay, call.name)
+            self._record(state, payload)
+
+        return await self.tools.run(call, policy, on_retry, self.sleep)
 
     def _history(self, state: SessionState) -> list[Message]:
         """The agent's system prompt followed by the session's messages."""
         if not self.system_prompt:
             return state.messages
         return [SystemMessage(content=self.system_prompt), *state.messages]
-
-    def _record_end(
-        self,
-        state: SessionState,
-        stop_reason: StopReason,
-        error: Exception | None,
-        unanswered: Sequence[ToolCallPayload],
-    ) -> None:
-        """Best effort: a trace that cannot be written must not hide why the run stopped."""
-        try:
-            if error is not None:
-                self._record(state, error_payload(error))
-            for event in unanswered:
-                self._record(state, event)
-            self._record(
-                state, SessionEndedPayload(stop_reason=stop_reason, iterations=state.iterations)
-            )
-        except Exception as trace_error:
-            logger.error(
-                "Could not record the end of session %s: %s",
-                state.id,
-                type(trace_error).__name__,
-            )
 
     def _record(self, state: SessionState, payload: EventPayload) -> None:
         self.trace.record(state.id, self.agent, payload)

@@ -96,6 +96,9 @@ already, and stored as JSON in the observation.
 ## Trace
 
 The registry can be shared by several sessions at once, so it does not write to the event log
-itself. The loop records the `ToolCallPayload` of each call in the event log
+itself. `run(call, retry, on_retry, sleep)` runs a call again after a retryable failure, within
+the `RetryPolicy` it is given (none by default); the loop passes `LoopLimits.tool_retry` and an
+`on_retry` that records a `retry` event before each wait ([errors.md](errors.md#retries)). The
+payload's duration covers every attempt, and its observation is the one of the last attempt. The loop records the `ToolCallPayload` of each call in the event log
 ([traces.md](traces.md)). Calls refused because the tool call budget is exhausted never reach the
 registry: the loop creates their observation and records it too.
