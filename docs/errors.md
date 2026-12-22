@@ -14,7 +14,7 @@ declares, for its whole type:
 | Attribute | Meaning |
 |---|---|
 | `code` | Stable identifier (`snake_case`), written in traces, tool observations and failures. Never rename one: benchmark reports count failures by code. |
-| `retryable` | Running the same operation again can succeed (the provider was overloaded, the source was busy). Read by retry policies (#23). `False` when the input must change first. |
+| `retryable` | Running the same operation again can succeed (the provider was overloaded, the source was busy). Read by the retry policies ([Retries](#retries)). `False` when the input must change first, or when the same call would most likely fail the same way. |
 | `user_message` | What the user is told, a full sentence. It never quotes the exception's own message, which can contain SQL, data values or driver text. |
 
 The exception's own message is for the model (tool errors) and for the trace. Any exception
@@ -59,6 +59,7 @@ A cancelled question (`CancelledError`, the client went away) is not a failure: 
 | `LLMConfigError` | `llm_config` | no | The API key is missing or invalid, or the provider refuses the key or the model (HTTP 401, 403, 404) |
 | `LLMUnavailableError` | `llm_unavailable` | yes | Network error, or the provider is overloaded or failing (HTTP 429, 5xx) |
 | `LLMResponseError` | `llm_bad_response` | yes | The reply is malformed, unfinished, or has neither text nor tool call |
+| `LLMOutputLimitError` | `llm_output_limit` | no | The reply was cut off (status `incomplete`), most likely at the output token limit: the same call would be cut off again (ADR 0013). A subclass of `LLMResponseError` |
 | `LLMTimeoutError` | `llm_timeout` | yes | The model did not answer within the loop's `llm_timeout` ([Timeouts](#timeouts)). Raised by the loop, not by an adapter |
 
 Adapter messages are written by our code (the provider's body is never quoted), so they are the
@@ -71,6 +72,12 @@ only exception messages kept in `error` events, shortened.
 | `ConnectorError` | `source_error` | no | The source cannot answer: SQL error, result over `max_rows` or `max_result_chars`, schema problem. The model can often fix its query |
 | `SourceUnavailableError` | `source_unavailable` | yes | The source cannot be reached, or no connection was free in time |
 | `QueryTimeoutError` | `query_timeout` | no | The query ran longer than `query_timeout`: it must be made more selective |
+
+### Source configuration (`connectors/registry.py`)
+
+| Type | Code | Retryable | Raised when |
+|---|---|---|---|
+| `SourceConfigError` | `source_config` | no | The source configuration file cannot be read, or an entry has an unknown type or invalid fields (`docs/connectors.md`) |
 
 ### SQL validation (`sql/validation.py`)
 
@@ -89,7 +96,7 @@ the error's message and code (`docs/tool-registry.md`).
 | `UnknownToolError` | `unknown_tool` | no | The model called a tool that is not registered |
 | `InvalidArgumentsError` | `invalid_arguments` | no | The arguments do not match the tool's `params` model |
 | `ToolOutputTooLargeError` | `tool_output_too_large` | no | The output is over the tool's `max_output_chars`: the model must ask for less data |
-| `ToolTimeoutError` | `tool_timeout` | yes | The call ran longer than the tool's `timeout` and was cancelled ([Timeouts](#timeouts)) |
+| `ToolTimeoutError` | `tool_timeout` | no | The call ran longer than the tool's `timeout` and was cancelled ([Timeouts](#timeouts)). Not retried: the model is asked for less work instead (ADR 0013) |
 | `ToolInternalError` | `internal_error` | no | A bug in the tool: an unexpected exception or an output that breaks its model. Details are only logged |
 
 Tool errors from connectors and SQL validation keep their own codes (`source_error`,
@@ -125,6 +132,26 @@ run failed or was cancelled first) has the code `not_executed`.
 | `ResultRejectedError` | `result_rejected` | no | The validator still rejected a result after the last rerun: no answer is given |
 | `SynthesisError` | `synthesis_failed` | no | The outputs of the plan cannot be turned into an answer |
 
+### Business documentation (`rag/`)
+
+| Type | Code | Retryable | Raised when |
+|---|---|---|---|
+| `DocumentError` | `document_unreadable` | no | A file of `business-docs/` cannot be read. It is reported for that file in the `IngestionReport` and the other files are still read (`docs/rag.md`) |
+| `PdfError` | `document_unreadable` | no | A PDF cannot be parsed, is protected by a password, or has more than 200 pages. It becomes a `DocumentError` for its file |
+
+### Injected faults (`faults/errors.py`)
+
+Raised only when a fault is injected on purpose ([fault-injection.md](fault-injection.md)). Each
+one subclasses the error it imitates and keeps its code and `retryable` flag, so it is handled
+exactly like the real one; only its `error_type` in the trace shows that it was injected.
+
+| Type | Code | Retryable | Imitates |
+|---|---|---|---|
+| `InjectedLLMTimeoutError` | `llm_timeout` | yes | `LLMTimeoutError` (fault `llm_timeout`) |
+| `InjectedSQLError` | `source_error` | no | `ConnectorError` (fault `sql_error`) |
+| `InjectedSourceUnavailableError` | `source_unavailable` | yes | `SourceUnavailableError` (fault `tool_unavailable`) |
+| `InjectedAgentError` | `agent_failed` | yes | `AgentError` (fault `agent_failure`) |
+
 ### Base and internal errors
 
 | Type | Code | Retryable | Meaning |
@@ -154,13 +181,39 @@ The Gemini adapter's own HTTP timeout (75 s) is only a backstop for a stuck conn
 timeout is the one that normally fires. The loop also sends `ContextLimits.reserved_output_tokens`
 as the model's output limit (`max_output_tokens`), so a reply cannot be longer than the space the
 context window keeps for it. The limit counts thinking tokens too: a reply cut off by it comes
-back with the status `incomplete` and fails with `LLMResponseError` (`llm_bad_response`), whose
+back with the status `incomplete` and fails with `LLMOutputLimitError` (`llm_output_limit`), whose
 message points to the output token limit.
 
 A run cancelled from outside (a caller's `asyncio.timeout`, a client that went away) answers every
 call it left without an answer (`not_executed`), ends with `stop_reason: "cancelled"`, and raises
 the cancellation again. The session does not stay in a turn that nothing runs: the next question
 can be asked.
+
+## Retries
+
+A model call or a tool call that fails with a `retryable` error runs again, within a
+`RetryPolicy` (`harness/retry.py`, ADR 0013). Any other error is raised, or sent to the model, at
+the first failure: a refused query is never run again, and a bug is never hidden.
+
+| Call | Setting | Default | After the last attempt |
+|---|---|---|---|
+| Model call | `LoopLimits.llm_retry` | 3 attempts, waits of 1 s then 2 s | The error is raised and ends the run (`stop_reason: "error"`) |
+| Tool call | `LoopLimits.tool_retry` | 2 attempts, a wait of 0.5 s | The last error is sent to the model as an observation; the run goes on |
+
+`max_attempts` counts the first call (1 means no retry, at most 10). The wait after attempt *n*
+is `initial_delay × multiplier^(n-1)`, at most `max_delay`, with no random part, so runs are
+reproducible. Each failed attempt that will be retried is a `retry` event in the trace
+([traces.md](traces.md)); every attempt counts in the session's `llm_calls`, and a retried tool
+call counts once against `max_tool_calls`.
+
+| Retried | Never retried |
+|---|---|
+| `LLMUnavailableError`, `LLMTimeoutError`, `LLMResponseError` | `LLMConfigError`, `LLMOutputLimitError` |
+| `SourceUnavailableError` | `SQLValidationError`, `QueryTimeoutError`, `ConnectorError`, every other tool error |
+| | Any exception that is not an `AskMyDataError` (`internal_error`) |
+
+These retries are per call. The supervisor's retries of a whole step (ADR 0009) come on top,
+when an agent run still fails.
 
 ## Tool output size cap
 

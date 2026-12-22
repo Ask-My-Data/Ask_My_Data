@@ -18,6 +18,7 @@ from askmydata.harness.models import (
 from askmydata.llm import (
     LLMConfigError,
     LLMError,
+    LLMOutputLimitError,
     LLMResponse,
     LLMResponseError,
     LLMUnavailableError,
@@ -192,15 +193,19 @@ def test_empty_completed_reply_raises_llm_error() -> None:
         complete(200, {**TEXT_ANSWER, "steps": []})
 
 
-def test_an_incomplete_reply_points_to_the_output_token_limit() -> None:
-    with pytest.raises(LLMError, match=r"status: incomplete\): the reply may have reached"):
+def test_an_incomplete_reply_is_an_output_limit_error_that_is_not_retried() -> None:
+    with pytest.raises(LLMOutputLimitError, match=r"incomplete\): the reply may have reached"):
         complete(200, {**TEXT_ANSWER, "status": "incomplete"}, max_output_tokens=20)
+
+    assert not LLMOutputLimitError.retryable
+    assert issubclass(LLMOutputLimitError, LLMResponseError)
 
 
 def test_other_unfinished_statuses_do_not_mention_the_token_limit() -> None:
     with pytest.raises(LLMError) as raised:
         complete(200, {**TEXT_ANSWER, "status": "failed"})
 
+    assert type(raised.value) is LLMResponseError
     assert "output token limit" not in str(raised.value)
 
 

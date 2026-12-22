@@ -103,6 +103,7 @@ FORBIDDEN_FUNCTIONS = frozenset(
         "current_database",
         "current_schemas",
         "makeaclitem",
+        "fts3_tokenizer",
     }
 )
 

@@ -76,6 +76,52 @@ less often right, when a keyword match on a wrong table ranks high.
 `tests/acceptance/test_f05_technical_rag.py` (F05, #43) checks the order of the results and the
 provenance of each passage seen by Discovery, with a test embedder.
 
+## Business documentation
+
+`read_business_docs(project_root)` (`src/askmydata/rag/business_docs.py`) reads the business
+documents into clean, located text, and returns an `IngestionReport`: the documents, the files
+that could not be read (`errors`) and what was removed from the text (`warnings`). Chunking and
+indexing them come next (#45).
+
+**Only `business-docs/<source>/<file>` is read.** The folder name is fixed in the code
+(`BUSINESS_DOCS_DIR`) and only the project root is given, so `docs/` and `data/` can never be
+read. `docs/evaluation/` lists the traps hidden in the documents: it must never reach the system
+under test. A `business-docs` folder, source folder or file that is a symbolic link is refused, and
+folders are never entered below `<source>/`. A file is opened once, without following links, then
+checked on that open file: it must be a regular file with a single name (a hard link to
+`docs/evaluation/` is refused), and at most 5 MB are read. The source folder name is the data
+source name, as in `data/<source>`.
+
+| Format | Sections | Title |
+|---|---|---|
+| Markdown (`.md`, UTF-8) | One per heading, located by the path of the headings above it: `HR KPI definitions > Indicators > Turnover rate`. Headings inside code blocks are text. | First `#` heading, else the file name |
+| PDF (`.pdf`) | One per page: `page 2`. Read with `pdfminer.six`, at most 200 pages. | File name |
+
+HTML comments (`<!-- ... -->`) are removed from Markdown: they are hidden when the document is
+shown. Their number is reported as a warning.
+
+**Text cleaning** (`text_cleaning.py`). Line ends become `\n`, then the text is normalised
+(Unicode NFKC: full-width letters become ASCII, `m²` becomes `m2`, `½` becomes `1⁄2`). Then the
+characters a reader cannot see are removed: format characters (zero-width, bidi controls, tags,
+byte order mark), control characters other than newline and tab, private use characters, fillers
+that render as blank (Hangul fillers, blank Braille pattern) and variation selectors, which can
+encode hidden text. They can hide or reorder text for a reader while the model still reads it.
+Their number is reported as a warning.
+
+**Hidden PDF text.** A character drawn in an invisible render mode (`3 Tr`, `7 Tr`, used for OCR
+layers), in a font smaller than 4 points, filled in white or nearly white (95 % or more), or
+outside the page is invisible to a reader. It is removed from the text and reported per page (`page 1: 12
+hidden characters removed`): a definition nobody can see must not reach the model.
+
+**Errors, per file.** A file that cannot be read is reported with its path and the reason, and the
+other files are still read: unsupported type, symbolic link, folder, named pipe or hard link,
+larger than 5 MB, file that cannot be opened (the system reason only, never the full path), not
+valid UTF-8, PDF that cannot be parsed or has more than 200 pages, document with no text (a scanned
+PDF has none: there is no OCR), file outside `<source>/`, source folder or file name with
+characters other than letters, digits, `_` and `-` (and `.` in file names). Files are read in
+path order, so two runs give the same report. What is not detected:
+[known limitations](known-limitations.md#business-documentation).
+
 ## Accounts
 
 | Account | Variables | Rights |

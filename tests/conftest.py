@@ -110,3 +110,12 @@ def index_postgres(embedder: Embedder) -> Iterator[Callable[[], int]]:
 
     yield index
     asyncio.run(remove_source(TEST_SOURCE, index_conninfo()))
+
+
+async def _no_wait(seconds: float) -> None:
+    """Retry delays are not waited for in tests; tests of the delays pass their own `sleep`."""
+
+
+@pytest.fixture(autouse=True)
+def no_retry_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("askmydata.harness.retry.wait", _no_wait)

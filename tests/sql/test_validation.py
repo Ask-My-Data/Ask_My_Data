@@ -287,6 +287,10 @@ def test_currtid2_is_refused() -> None:
     refused("SELECT currtid2('secret', '(0,1)'::tid)", match="Function currtid2 is not allowed")
 
 
+def test_sqlite_function_revealing_a_memory_address_is_refused() -> None:
+    refused("SELECT fts3_tokenizer('simple')", "sqlite", match="fts3_tokenizer is not allowed")
+
+
 @pytest.mark.parametrize(
     ("sql", "dialect"),
     [

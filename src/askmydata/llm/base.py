@@ -42,6 +42,17 @@ class LLMResponseError(LLMError):
     user_message = "The language model returned an unusable reply."
 
 
+class LLMOutputLimitError(LLMResponseError):
+    """The reply was cut off, likely at the output token limit (`max_output_tokens`).
+
+    Not retried: the same messages with the same limit would be cut off again (ADR 0013).
+    """
+
+    code = "llm_output_limit"
+    retryable = False
+    user_message = "The language model's reply was too long and was cut off."
+
+
 class LLMTimeoutError(LLMError):
     """The model did not answer within the loop's `llm_timeout`. A new call may be faster."""
 
