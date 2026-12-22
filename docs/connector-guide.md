@@ -66,7 +66,8 @@ thread (`asyncio.to_thread`), as the harness is async.
 - Include only tables the application account can read, and leave out system tables.
 
 The same question must work on every source, so the table and column names must match the other
-connectors for the same dataset. The acceptance test compares them (#31).
+connectors for the same dataset. The F07 acceptance test compares them
+(`tests/acceptance/test_f07_same_question.py`).
 
 ## 3. Validate, then run the same string
 
@@ -197,7 +198,8 @@ Put the tests in `tests/connectors/test_<name>.py`. Use the existing ones as mod
 | Errors | `ConnectorError` messages contain no path, host, user or password |
 | Cancel and close | Cancelling stops the query, closing stops running queries, and a closed source refuses queries |
 | Parallel use | Several queries at once return correct results |
-| Same question | Both sources return equivalent results for a dataset question (#31) |
+| Same question | Add the source to `tests/acceptance/test_f07_same_question.py`: the same question returns the same rows and table and column names as the CSV files |
+| Time zone | Queries run in UTC whatever the host's zone (`docs/connectors.md`) |
 
 If the tests need a running server, mark them `postgres`-style with their own marker, declare it in
 `pyproject.toml`, and make sure that CI fails instead of skipping them when the service is

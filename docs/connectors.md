@@ -14,6 +14,16 @@ Sources are described in a configuration file and opened through the registry
 - `execute` first calls `validate_query` (`docs/sql-validation.md`), then runs that exact string
   as a single statement. A refused query raises `SQLValidationError`: the model must rewrite it.
 - Values go through `to_json_value`: NaN and infinity become `null`, dates become ISO strings.
+- Queries run in UTC, whatever the time zone of the host or the server, so `now()`,
+  `current_date` and `timestamptz` values are the same on every source. PostgreSQL sets it in
+  each transaction (`set_config('TimeZone', 'UTC', true)`, next to `statement_timeout`), DuckDB
+  when the connection opens, before its settings are locked. SQLite has no time zone.
+- The same question gives the same result on every source of a dataset:
+  `tests/acceptance/test_f07_same_question.py` (#31) runs one question through the supervisor
+  and the agents on the CSV files and on PostgreSQL, and compares the rows and the table and
+  column names (not the types: `BIGINT` in DuckDB, `bigint` in PostgreSQL). The same question on
+  an in-memory source, registered only for the test, shows that a new kind of source needs no
+  change to the supervisor or the agents.
 - Rows are fetched 25 at a time (`ResultCollector`), and fetching stops at `max_rows` or before
   the result passes `max_result_chars`: the rest is never loaded. `truncated` is true when rows
   were cut, so the model never takes a partial result for a complete one.
