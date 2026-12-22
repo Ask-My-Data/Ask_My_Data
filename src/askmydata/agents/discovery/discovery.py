@@ -1,24 +1,34 @@
 """Discovery (#18): finds the tables and columns relevant to a question, on one data source.
 
-The model searches with `search_schema`, reads tables with `describe_tables`, then replies with
-names only (ADR 0003). Code builds the `DataContext` from the tables described in this run:
-types, nullability and keys come from the source, never from the model. An invalid reply gets
-one correction; then the run fails with `AgentError`. See `docs/discovery.md`.
+The model searches with `search_schema` and `search_business_docs`, reads tables with
+`describe_tables`, then replies with names and passage ids only (ADR 0003). Code builds the
+`DataContext` from the tables described and the passages found in this run: types, nullability,
+keys and definitions come from the source and the documents, never from the model. An invalid
+reply gets one correction; then the run fails with `AgentError`. See `docs/discovery.md`.
 """
 
 from collections.abc import Mapping
 from importlib.resources import files
 
-from pydantic import Field
+from pydantic import Field, PositiveInt
 
 from askmydata.agents.base import RunContext
-from askmydata.agents.contracts import DataContext, DiscoveryInput, DiscoveryOutput
+from askmydata.agents.contracts import (
+    BusinessDefinition,
+    DataContext,
+    DiscoveryInput,
+    DiscoveryOutput,
+)
 from askmydata.agents.discovery.request import discovery_request
 from askmydata.agents.discovery.tools import (
+    BUSINESS_TOOL,
     DESCRIBE_TOOL,
+    BusinessSearch,
     DescribedTables,
     DiscoverySource,
+    FoundPassages,
     discovery_tools,
+    no_business_docs,
 )
 from askmydata.agents.supervisor.structured import InvalidReplyError, ask_json, read_json
 from askmydata.connectors import Table
@@ -45,14 +55,16 @@ class TableChoice(Record):
 
 
 class DiscoveryReply(Record):
-    """What the model returns: the source and, for each relevant table, its relevant columns."""
+    """What the model returns: the source, for each relevant table its relevant columns, and the
+    ids of the business passages that define the terms of the question."""
 
     data_source: NonEmptyStr
     tables: tuple[TableChoice, ...] = ()
+    definitions: tuple[PositiveInt, ...] = ()
 
 
 class InvalidDiscoveryError(InvalidReplyError):
-    """The model's reply selects a source, table or column that this run did not describe."""
+    """The model's reply selects a source, table, column or passage this run did not return."""
 
 
 class Discovery:
@@ -66,30 +78,35 @@ class Discovery:
         sources: Mapping[str, DiscoverySource],
         trace: EventLog,
         limits: LoopLimits = DISCOVERY_LIMITS,
+        business_search: BusinessSearch = no_business_docs,
     ) -> None:
         self.llm = llm
         self.sources = sources
         self.trace = trace
         self.limits = limits
+        self.business_search = business_search
         self.prompt = discovery_prompt()
 
     async def run(self, request: DiscoveryInput, context: RunContext) -> DiscoveryOutput:
         """Return the relevant tables and columns, or raise `AgentError`."""
         described = DescribedTables(self.sources)
-        tools = ToolRegistry(discovery_tools(described))
+        found = FoundPassages()
+        tools = ToolRegistry(discovery_tools(described, found, self.business_search))
         loop = AgentLoop(AGENT_NAME, self.llm, tools, self.trace, self.limits, self.prompt)
         state = context.new_session()
         state.start_turn(discovery_request(request.question, self.sources))
 
         def parse(message: AssistantMessage) -> DiscoveryOutput:
             reply = read_json(message, DiscoveryReply, InvalidDiscoveryError)
-            return DiscoveryOutput(context=discovered_context(reply, described))
+            return DiscoveryOutput(context=discovered_context(reply, described, found))
 
         return await ask_json(loop, self.trace, state, parse, what="reply", activity="discovery")
 
 
-def discovered_context(reply: DiscoveryReply, described: DescribedTables) -> DataContext:
-    """The context the model chose, with the facts of the tables described in this run."""
+def discovered_context(
+    reply: DiscoveryReply, described: DescribedTables, found: FoundPassages
+) -> DataContext:
+    """The context the model chose, with the facts of the tables and passages of this run."""
     if reply.data_source not in described.sources:
         raise InvalidDiscoveryError(
             f"data_source: unknown source {reply.data_source!r};"
@@ -107,7 +124,31 @@ def discovered_context(reply: DiscoveryReply, described: DescribedTables) -> Dat
                 f" {reply.data_source!r} in this run; describe it before selecting it"
             )
         tables.append(selected_columns(table, choice.columns, chosen))
-    return DataContext(data_source=reply.data_source, tables=tuple(tables))
+    return DataContext(
+        data_source=reply.data_source,
+        tables=tuple(tables),
+        definitions=tuple(chosen_definitions(reply.definitions, found)),
+    )
+
+
+def chosen_definitions(ids: tuple[int, ...], found: FoundPassages) -> list[BusinessDefinition]:
+    """The definitions of the passages `ids`, in the reply's order, each once."""
+    definitions = []
+    for passage_id in dict.fromkeys(ids):
+        chunk = found.get(passage_id)
+        if chunk is None:
+            raise InvalidDiscoveryError(
+                f"definitions: passage {passage_id} was not returned by {BUSINESS_TOOL} in this run"
+            )
+        definitions.append(
+            BusinessDefinition(
+                term=chunk.term,
+                definition=chunk.text,
+                document=chunk.document,
+                location=chunk.location,
+            )
+        )
+    return definitions
 
 
 def selected_columns(

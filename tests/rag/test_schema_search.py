@@ -12,8 +12,8 @@ from askmydata.rag import (
     search_conninfo,
     search_schema,
 )
+from askmydata.rag.hybrid_search import DEFAULT_LIMIT, MAX_QUESTION_LENGTH, RRF_K, Mode
 from askmydata.rag.quality import QUESTIONS, recall, reciprocal_rank
-from askmydata.rag.schema_search import DEFAULT_LIMIT, MAX_QUESTION_LENGTH, RRF_K, Mode
 
 JOIN = "Join ecommerce.orders with ecommerce.customers"
 

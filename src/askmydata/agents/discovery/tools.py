@@ -1,24 +1,27 @@
-"""The two tools of Discovery: the RAG search over schema metadata and the schema inspection.
+"""The three tools of Discovery: the RAG search over schema metadata, the schema inspection and
+the RAG search over the business documentation.
 
-Both name the data source, so the model can look at several sources in one run. Every table
-returned by `describe_tables` is kept in the run's `DescribedTables`: the reply may only select
-tables described there, and code takes their columns and keys from it, never from the model.
+The schema tools name the data source, so the model can look at several sources in one run.
+Every table returned by `describe_tables` is kept in the run's `DescribedTables`, and every
+business passage returned by `search_business_docs` in its `FoundPassages`: the reply may only
+select those, and code takes their facts from there, never from the model.
 """
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import Field, PositiveInt
 
 from askmydata.connectors import Connector, Schema, Table
 from askmydata.harness.models import NonEmptyStr, Record
 from askmydata.harness.tools import Tool, ToolError
-from askmydata.rag import SearchResult
-from askmydata.rag.schema_search import MAX_QUESTION_LENGTH
+from askmydata.rag import BusinessChunk, BusinessSearchResult, SearchResult
+from askmydata.rag.hybrid_search import MAX_QUESTION_LENGTH
 
 SEARCH_TOOL = "search_schema"
 DESCRIBE_TOOL = "describe_tables"
+BUSINESS_TOOL = "search_business_docs"
 
 MAX_TABLES_PER_CALL = 10
 MAX_NAME_LENGTH = 128
@@ -28,6 +31,15 @@ Name = Annotated[NonEmptyStr, Field(max_length=MAX_NAME_LENGTH)]
 SchemaSearch = Callable[[str], Awaitable[Sequence[SearchResult]]]
 """The passages of one source closest to a question, best first (`askmydata.rag.search_schema`
 bound to its source)."""
+
+BusinessSearch = Callable[[str], Awaitable[Sequence[BusinessSearchResult]]]
+"""The business passages closest to a question, best first (`askmydata.rag.search_business_docs`
+bound to its embedder and account)."""
+
+
+async def no_business_docs(query: str) -> Sequence[BusinessSearchResult]:
+    """The search of a deployment without business documentation."""
+    return ()
 
 
 @dataclass(frozen=True)
@@ -53,6 +65,23 @@ class Passage(Record):
 
 class SearchOutput(Record):
     passages: tuple[Passage, ...]
+
+
+class BusinessParams(Record):
+    query: NonEmptyStr = Field(max_length=MAX_QUESTION_LENGTH)
+
+
+class BusinessPassage(Record):
+    id: PositiveInt
+    term: str
+    document: str
+    location: str
+    text: str
+    score: float
+
+
+class BusinessOutput(Record):
+    passages: tuple[BusinessPassage, ...]
 
 
 class DescribeParams(Record):
@@ -101,10 +130,30 @@ class DescribedTables:
         return self._described.get((source_name, table))
 
 
+class FoundPassages:
+    """The business passages returned during one run, by their id in the run. One per run."""
+
+    def __init__(self) -> None:
+        self._chunks: list[BusinessChunk] = []
+
+    def add(self, chunk: BusinessChunk) -> int:
+        """The id of `chunk`: the same chunk found twice keeps its first id."""
+        if chunk not in self._chunks:
+            self._chunks.append(chunk)
+        return self._chunks.index(chunk) + 1
+
+    def get(self, passage_id: int) -> BusinessChunk | None:
+        return self._chunks[passage_id - 1] if 0 < passage_id <= len(self._chunks) else None
+
+
 def discovery_tools(
-    described: DescribedTables,
-) -> tuple[Tool[SearchParams, SearchOutput], Tool[DescribeParams, DescribeOutput]]:
-    """The tools of one run, recording described tables into `described`."""
+    described: DescribedTables, found: FoundPassages, business_search: BusinessSearch
+) -> tuple[
+    Tool[SearchParams, SearchOutput],
+    Tool[DescribeParams, DescribeOutput],
+    Tool[BusinessParams, BusinessOutput],
+]:
+    """The tools of one run, recording described tables and found passages."""
 
     async def search_schema(params: SearchParams) -> SearchOutput:
         source = described.source(params.data_source)
@@ -124,6 +173,22 @@ def discovery_tools(
 
     async def describe_tables(params: DescribeParams) -> DescribeOutput:
         return await described.describe(params.data_source, params.tables)
+
+    async def search_business_docs(params: BusinessParams) -> BusinessOutput:
+        results = await business_search(params.query)
+        return BusinessOutput(
+            passages=tuple(
+                BusinessPassage(
+                    id=found.add(result.chunk),
+                    term=result.chunk.term,
+                    document=result.chunk.document,
+                    location=result.chunk.location,
+                    text=result.chunk.text,
+                    score=result.score,
+                )
+                for result in results
+            )
+        )
 
     search = Tool(
         name=SEARCH_TOOL,
@@ -149,4 +214,17 @@ def discovery_tools(
         permission="read_data",
         run=describe_tables,
     )
-    return search, describe
+    business = Tool(
+        name=BUSINESS_TOOL,
+        description=(
+            "Search the business documentation (KPI definitions, glossaries, reporting rules) "
+            "of every dataset and return the passages closest to the query, best first, with "
+            "their id, term, document, location and score. Use the business terms of the "
+            "question."
+        ),
+        params=BusinessParams,
+        output=BusinessOutput,
+        permission="read_data",
+        run=search_business_docs,
+    )
+    return search, describe, business

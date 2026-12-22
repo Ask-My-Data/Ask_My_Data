@@ -61,6 +61,8 @@ team, so these are accepted for now.
 | Some hidden PDF text is kept | Text covered by a shape, cut by a clipping path, white on a coloured background, in a pattern or ICC colour, or outside the crop box but inside the media box is invisible to a reader but kept. | n/a |
 | Hidden Markdown HTML other than comments is kept | `<div hidden>`, `<span style="display:none">` and similar HTML stay in the text. | n/a |
 | No OCR | A scanned PDF has no text and is reported as an error. | n/a |
+| PDF tables are not split by row | `pdfminer.six` reads a table column by column, so a PDF page stays one chunk: a definition taken from it is the whole page. Markdown tables are split by row. | Markdown versions of the PDF glossaries |
+| French terms find English definitions by meaning only | The documents are in English and keywords are matched as written: a French question finds a definition only through the vectors, which miss some terms (`panier moyen` does not find `Average order value`). Discovery's prompt asks it to also search with the English terms. | Measured by the F06 acceptance test (#48) |
 
 ## Harness and sessions
 

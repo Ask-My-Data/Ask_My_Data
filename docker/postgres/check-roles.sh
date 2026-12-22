@@ -94,6 +94,7 @@ refused "$DENIED" "create a large object" "$(read_write "SELECT lo_from_bytea(0,
 refused "$DENIED" "become a file reader" "SET ROLE pg_read_server_files"
 refused "$DENIED" "become a command runner" "SET ROLE pg_execute_server_program"
 refused "$DENIED" "read the retrieval index" "SELECT 1 FROM rag.schema_items"
+refused "$DENIED" "read the business index" "SELECT 1 FROM rag.business_chunks"
 limited ""
 refused_other_databases ""
 

@@ -12,8 +12,9 @@ from collections.abc import Sequence
 from askmydata.connectors import PostgresConnector
 from askmydata.rag.accounts import index_conninfo, search_conninfo
 from askmydata.rag.embeddings import E5Embedder, Embedder
+from askmydata.rag.hybrid_search import Mode
 from askmydata.rag.schema_index import index_schema, remove_source
-from askmydata.rag.schema_search import Mode, search_schema
+from askmydata.rag.schema_search import search_schema
 
 SOURCE = "__quality__"
 TOP = 3
