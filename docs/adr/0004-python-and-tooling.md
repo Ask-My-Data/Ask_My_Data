@@ -27,10 +27,10 @@ request, and a pull request cannot be merged while checks fail.
    Without `PGHOST` they are skipped locally, and the CI fails instead of skipping them.
 6. **pre-commit hooks** run ruff, ruff format and mypy on every commit, plus basic file checks,
    private key detection and **gitleaks**, the main guard against committed secrets.
-7. **GitHub Actions on every pull request to `main`:** lint, format check, type check, tests,
-   dependency audit (`pip-audit`), a `secrets` job (gitleaks over the whole Git history), and a
-   start of the Docker stack that checks the datasets, the
-   read-only account and the PostgreSQL connector tests.
+7. **GitHub Actions on every pull request, stacked ones included, and on every push to
+   `main`:** lint, format check, type check, tests, dependency audit (`pip-audit`), a `secrets`
+   job (gitleaks over the whole Git history), and a start of the Docker stack that checks the
+   datasets, the read-only account and the PostgreSQL connector tests.
 8. **Docker for the runtime.** `python:3.12-slim` image, non-root user, dependencies installed
    from the lock file.
 

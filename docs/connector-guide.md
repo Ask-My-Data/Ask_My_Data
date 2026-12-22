@@ -38,7 +38,7 @@ class Connector(Protocol):
 
 | Member | Returns | Notes |
 |---|---|---|
-| `capabilities` | `Capabilities(dialect, supports_joins, max_rows)`, with `max_rows` taken from the limits | `dialect` is a sqlglot dialect name (`postgres`, `duckdb`, `sqlite`, `mysql`). The model reads it to write SQL the source accepts. |
+| `capabilities` | `Capabilities.of(DIALECT, limits)`: `dialect`, `supports_joins`, and `max_rows`, `max_result_chars` and `query_timeout` taken from the limits | `dialect` is a sqlglot dialect name (`postgres`, `duckdb`, `sqlite`, `mysql`). The model reads it to write SQL the source accepts. |
 | `schema()` | `Schema` of `Table`s with `Column`s, `primary_key` and `foreign_keys` | Read once when the source opens, then returned from memory. |
 | `execute(sql)` | `QueryResult(columns, rows, truncated)` | Every row has one value per column. |
 | `aclose()` | nothing | Releases connections and temporary files. |
