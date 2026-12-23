@@ -10,9 +10,11 @@ import pytest
 from askmydata.rag import (
     BUSINESS_DOCS_DIR,
     EMBEDDING_DIMENSIONS,
+    BusinessDocsMissingError,
     BusinessIndexReport,
     BusinessSearchResult,
     Embedder,
+    business_index,
     index_business_docs,
     index_conninfo,
     search_business_docs,
@@ -101,7 +103,9 @@ def test_chunks_are_indexed_with_their_provenance(index_docs: Index, tmp_path: P
         "SELECT source, document, location, term, vector_dims(embedding)"
         " FROM rag.business_chunks ORDER BY id"
     )
-    assert report == BusinessIndexReport(chunks=4)
+    assert report == BusinessIndexReport(
+        chunks=4, added=("hr/glossary.md", "hr/kpi-definitions.md")
+    )
     assert indexed == [
         ("hr", "hr/glossary.md", "HR glossary", "Leaver", EMBEDDING_DIMENSIONS),
         ("hr", "hr/glossary.md", "HR glossary", "Intern", EMBEDDING_DIMENSIONS),
@@ -188,8 +192,79 @@ def test_indexing_again_mirrors_the_folder(index_docs: Index, tmp_path: Path) ->
 
     report = index_docs(root)
 
-    assert report.chunks == 2
+    assert report == BusinessIndexReport(chunks=2, removed=("hr/glossary.md",))
     assert rows("SELECT DISTINCT document FROM rag.business_chunks") == [("hr/kpi-definitions.md",)]
+
+
+def test_an_edited_definition_replaces_the_old_one(
+    index_docs: Index, tmp_path: Path, embedder: Embedder
+) -> None:
+    root = write_docs(tmp_path, {"hr/kpi-definitions.md": KPI, "hr/glossary.md": GLOSSARY})
+    index_docs(root)
+    edited = KPI.replace("Leavers divided by the average headcount.", "Leavers per 100 employees.")
+    write_docs(root, {"hr/kpi-definitions.md": edited})
+
+    report = index_docs(root)
+
+    assert report == BusinessIndexReport(chunks=4, changed=("hr/kpi-definitions.md",))
+    texts = [result.chunk.text for result in search("turnover rate", embedder, limit=4)]
+    assert "Leavers per 100 employees." in texts
+    assert "Leavers divided by the average headcount." not in texts
+
+
+def test_indexing_unchanged_documents_reports_no_change(index_docs: Index, tmp_path: Path) -> None:
+    root = write_docs(tmp_path, {"hr/kpi-definitions.md": KPI, "hr/glossary.md": GLOSSARY})
+    index_docs(root)
+
+    assert index_docs(root) == BusinessIndexReport(chunks=4)
+
+
+def test_a_document_that_cannot_be_read_any_more_is_removed(
+    index_docs: Index, tmp_path: Path
+) -> None:
+    root = write_docs(tmp_path, {"hr/kpi-definitions.md": KPI, "hr/glossary.md": GLOSSARY})
+    index_docs(root)
+    (root / BUSINESS_DOCS_DIR / "hr" / "glossary.md").write_bytes(b"# Glossary \xff")
+
+    report = index_docs(root)
+
+    assert [error.path for error in report.errors] == ["hr/glossary.md"]
+    assert report.removed == ("hr/glossary.md",)
+    assert rows("SELECT DISTINCT document FROM rag.business_chunks") == [("hr/kpi-definitions.md",)]
+
+
+def test_an_empty_folder_empties_the_index(index_docs: Index, tmp_path: Path) -> None:
+    root = write_docs(tmp_path, {"hr/kpi-definitions.md": KPI})
+    index_docs(root)
+    (root / BUSINESS_DOCS_DIR / "hr" / "kpi-definitions.md").unlink()
+
+    report = index_docs(root)
+
+    assert report == BusinessIndexReport(chunks=0, removed=("hr/kpi-definitions.md",))
+    assert rows("SELECT count(*) FROM rag.business_chunks") == [(0,)]
+
+
+def test_indexing_stops_waiting_for_a_session_that_holds_the_table(
+    index_docs: Index, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = write_docs(tmp_path, {"hr/kpi-definitions.md": KPI})
+    index_docs(root)
+    monkeypatch.setattr(business_index, "LOCK_TIMEOUT", "200ms")
+
+    with psycopg.connect(index_conninfo()) as holder:
+        holder.execute("SET idle_in_transaction_session_timeout = '5s'")
+        holder.execute("LOCK TABLE rag.business_chunks IN SHARE MODE")
+        with pytest.raises(psycopg.errors.LockNotAvailable):
+            index_docs(root)
+
+
+def test_a_missing_folder_leaves_the_index_as_it_is(index_docs: Index, tmp_path: Path) -> None:
+    index_docs(write_docs(tmp_path / "project", {"hr/kpi-definitions.md": KPI}))
+
+    with pytest.raises(BusinessDocsMissingError, match="elsewhere/business-docs' is not a folder"):
+        index_docs(tmp_path / "elsewhere")
+
+    assert rows("SELECT count(*) FROM rag.business_chunks") == [(2,)]
 
 
 def test_search_finds_a_definition_by_its_heading(

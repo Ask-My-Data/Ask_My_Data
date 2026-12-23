@@ -77,6 +77,7 @@ Run `uv run askmydata --help` for the commands. Today:
 | Command | What it does |
 |---|---|
 | `askmydata version` | Shows the installed version |
+| `askmydata reindex` | Indexes the business documentation again (`business-docs/`) after a document was added, edited or removed, and lists what changed. Run it from the project folder, with the `.env` variables and the `embeddings` group: `uv run --group embeddings --env-file .env askmydata reindex` |
 | `askmydata --help` | Lists the commands |
 
 ### Planned: configure a source and ask a question
