@@ -169,7 +169,8 @@ order. Indexing waits at most `LOCK_TIMEOUT` = 30 s for a session that holds the
 
 A file that cannot be read any more loses its rows rather than keep its last version: the index
 holds what can be read now, and an unreadable file may have been tampered with. An empty
-`business-docs/` empties the index. The backend API (#53) will call the same function.
+`business-docs/` empties the index. Reindexing is an administrator command: the backend API never
+receives the indexing account (see Accounts), so it cannot rewrite the index.
 
 `search_business_docs(question, embedder, search_conninfo())` (`business_search.py`) is the same
 hybrid search as for the schema (`hybrid_search.py`: vectors, keywords, rank fusion, same limits),
