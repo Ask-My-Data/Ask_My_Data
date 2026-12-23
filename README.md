@@ -89,6 +89,7 @@ The CI runs three checks on every pull request:
 | Tests | `uv run pytest` |
 | Tests with the PostgreSQL connector (needs `docker compose up postgres` and the `PG*` values of `.env`) | `uv run --env-file .env pytest` |
 | All hooks | `uv run pre-commit run --all-files` |
+| Web app on `http://127.0.0.1:8000` ([docs/web.md](docs/web.md)) | `uv run uvicorn --factory askmydata.api.app:create_app --host 127.0.0.1 --port 8000` |
 
 Pre-commit hooks automatically run lint, formatting and type checking on every commit.
 
@@ -105,7 +106,7 @@ src/askmydata/
 ├── harness/      Agentic loop, sessions, tool registry, traces
 ├── llm/          Provider-agnostic LLM interface, Gemini HTTP adapter, scripted mock
 ├── agents/       Supervisor, Discovery, SQL Analyst, Validator
-├── connectors/   Common interface, PostgreSQL, CSV/DuckDB
+├── connectors/   Common interface, PostgreSQL, CSV/DuckDB, SQLite, source registry
 ├── sql/          SQL validation and read-only policy
 ├── rag/          Indexing and retrieval (schemas and business documentation)
 ├── api/          FastAPI backend shared by the CLI and the Web app
@@ -113,6 +114,7 @@ src/askmydata/
 ├── web/          Web interface (templates and static files)
 └── datasets/     Generator of the synthetic demo datasets
 data/             Generated datasets (CSV and PostgreSQL schema)
+sources.toml      Data sources offered by the CLI and the Web app
 docker/           Database initialization and check scripts
 tests/            Unit, integration and end-to-end tests
 docs/adr/         Architecture decision records

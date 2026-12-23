@@ -19,7 +19,9 @@ SQL, the sources and the steps. The Web app must be reachable by keyboard and sc
    the project already uses, and an OpenAPI description generated from the code. Tests use
    FastAPI's test client.
 3. **The Web app is served by the same backend service** as server-rendered templates and static
-   files (`web/`), without a separate front-end build or Node toolchain.
+   files (`web/`), without a separate front-end build or Node toolchain. Templates use Jinja2
+   (FastAPI's own template support); HTMX is added, as a static file, when a page first needs to
+   update without a full reload (#57). Details: [web.md](../web.md).
 4. **The CLI is built with Typer** and calls the API. The `askmydata` command is installed with
    the package.
 5. **The API listens on `127.0.0.1` only**, runs in the `backend` Compose service, and has a
@@ -37,7 +39,7 @@ SQL, the sources and the steps. The Web app must be reachable by keyboard and sc
 - Server-rendered pages keep the stack in one language and make accessibility easier to check,
   because the HTML is what the user gets. Rich interaction (live updates, charts) takes more work
   than in a front-end framework.
-- The template engine and chart library are still to choose (#56, #82). Charts need a text
+- The chart library is still to choose (#82). Charts need a text
   alternative (#62).
 - Binding to `127.0.0.1` means the tool is not reachable from other machines. Exposing it would
   require authentication and a new decision.

@@ -235,7 +235,8 @@ connector = await open_source(sources["shop"], limits)
 
 - Each `type` has a configuration model that refuses unknown fields: a password written in the
   file is refused, and PostgreSQL only uses the `PG*` variables.
-- An unreadable file, an unknown type or an invalid field raises `SourceConfigError`
+- An unreadable file, an empty source name, an unknown type or an invalid field raises
+  `SourceConfigError`
   (`source_config`, [errors.md](errors.md)).
 - A new kind of source is added with `register_connector(type, config_model, opener)`; the
   supervisor and the agents only see the `Connector` it opens.

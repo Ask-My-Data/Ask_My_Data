@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · AskMyData</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='app.css').path }}">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-header">
+    <div class="container header-row">
+      <a class="brand" href="{{ url_for('choose_source').path }}">AskMyData</a>
+      <nav aria-label="Main">
+        <ul class="nav-list">
+          <li><a href="{{ url_for('choose_source').path }}">Data sources</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="container" tabindex="-1">
+    {% block main %}{% endblock %}
+  </main>
+  <footer class="site-footer">
+    <div class="container">
+      <p>AskMyData {{ version }}. Data sources are only read, never changed.</p>
+    </div>
+  </footer>
+</body>
+</html>

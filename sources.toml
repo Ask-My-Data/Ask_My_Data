@@ -1,0 +1,6 @@
+[sources.files]
+type = "csv"
+path = "data"
+
+[sources.warehouse]
+type = "postgres"

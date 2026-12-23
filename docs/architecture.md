@@ -116,7 +116,7 @@ Two rules shape the whole design:
 
 | Layer | Role | Where | Document |
 |---|---|---|---|
-| Interfaces | CLI and Web app. Both only call the backend API and hold no business logic. | `cli/`, `web/` | [ADR 0007](adr/0007-shared-backend-api-and-web.md) |
+| Interfaces | CLI and Web app. Both only call the backend API and hold no business logic. | `cli/`, `web/` | [ADR 0007](adr/0007-shared-backend-api-and-web.md), [web.md](web.md) |
 | Backend API | One HTTP API: sources, questions, sessions, traces, export. | `api/` | [ADR 0007](adr/0007-shared-backend-api-and-web.md) |
 | Supervisor | Splits a request into sub-tasks, chooses and calls agents, follows progress and builds the final answer. | `agents/` | [agent-contracts.md](agent-contracts.md) |
 | Agents | Discovery (finds relevant tables and definitions), SQL Analyst (writes and runs SQL), Validator (checks the result). Each has a typed input and output. | `agents/` | [agent-contracts.md](agent-contracts.md) |
@@ -223,7 +223,7 @@ Checked against `main` on 2026-12-21.
 | RAG (indexing, hybrid search, business documentation) | In progress: schema metadata, its indexing and the hybrid search merged (#39–#41), business documentation ingestion merged (#44); the F05 acceptance test in review (#43), the rest to do (#42, #45–#48) |
 | Backend API | To do (#53). The `backend` service still prints its version. |
 | CLI | Skeleton only (`askmydata version`). Commands: #54, #55. |
-| Web app | To do (#56–#58) |
+| Web app | In progress: page layout and source selection (#56); conversation (#57) and details panel (#58) to do |
 | Persistence of sessions and traces for the API | To do (#50, #51) |
 
 Update this table when a piece is merged.
@@ -232,6 +232,6 @@ Update this table when a piece is merged.
 
 These are not decided yet and have no ADR:
 
-- Template engine and chart library of the Web app (#56, #82).
+- Chart library of the Web app (#82).
 - Whether several API workers share sessions (ADR 0002 notes that this needs a lock in the
   store).

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Choose a data source{% endblock %}
+{% block main %}
+<h1>Choose a data source</h1>
+<p>Your questions are answered from the data source you choose.</p>
+<form class="source-form" action="{{ url_for('ask').path }}" method="get">
+  <fieldset>
+    <legend>Data sources</legend>
+    <ul class="source-list">
+      {% for source in sources %}
+      <li>
+        <input type="radio" id="source-{{ loop.index }}" name="source" value="{{ source.name }}" required
+               {% if source.name == selected %}checked{% endif %}>
+        <label for="source-{{ loop.index }}">
+          <span class="source-name">{{ source.name }}</span>
+          <span class="source-kind">{{ kinds.get(source.type, source.type) }}</span>
+        </label>
+      </li>
+      {% endfor %}
+    </ul>
+  </fieldset>
+  <button type="submit">Use this source</button>
+</form>
+<p class="hint">
+  Sources are listed in the source configuration file (<code>sources.toml</code>, or the file
+  named by <code>ASKMYDATA_SOURCES</code>). The file format is described in
+  <code>docs/connectors.md</code>.
+</p>
+{% endblock %}
