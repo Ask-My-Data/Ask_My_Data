@@ -160,6 +160,7 @@ happens next (no model call, ADR 0009). Each decision is recorded as an `arbitra
 | Cause (`cause`) | Decision |
 |---|---|
 | The agent raised `AgentError` (`agent_error`): model call failed, limit reached, invalid answer | `retry` the same step with the same input, up to `max_runs_per_input` runs in a row (2 by default); then `fail` |
+| The agent raised `AgentError` whose root cause is not retryable (`agent_error`): `LLMConfigError`, `LLMOutputLimitError`, `ContextExhaustedError`… ([errors.md](errors.md)) | `fail` at once: a new run would fail the same way (#26) |
 | The validator said `invalid` (`rejected_by_validator`) | `rerun_step`: run the checked `sql_analyst` step again with the validator's reasons as `feedback`, then check the new result, up to `max_validation_rounds` checks (2 by default); then `fail` |
 | The step's input cannot be built (`input_error`): other data source, unknown source | `fail` at once: the same inputs would fail the same way |
 | Any other exception (`unexpected_error`): a bug | `fail` at once and raise the exception as is: retrying would hide it |
@@ -177,6 +178,9 @@ and a Validator run). The `attempt` field of the trace is different: it counts e
 step during the question, so it can exceed `max_runs_per_input`.
 - **`limit`** names the limit that forced a `fail` (`max_runs_per_input`, `max_validation_rounds` or
   `max_retries`); it is empty when the cause allows no retry.
+- **`error_type`** of an `agent_error` is the type of the root cause (the deepest of our errors
+  in the `raise ... from` chain, `docs/errors.md`), such as `LLMConfigError`: it says why the
+  step was retried or not. It is `AgentError` when the agent raised it with no cause of ours.
 - **`uncertain`** is not rerun: the validator could not decide, and asking again would not
   help. The result is returned with its verdict, and the answer is flagged as unverified (#15).
 - **Failure:** the first step that fails stops the run. Running steps are cancelled, steps

@@ -101,7 +101,7 @@ class Tracker:
         cause: ArbitrationCause,
         decision: Decision,
         *,
-        error: Exception | None = None,
+        error: BaseException | None = None,
         reasons: tuple[str, ...] = (),
         target: str | None = None,
     ) -> None:

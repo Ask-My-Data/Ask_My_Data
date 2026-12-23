@@ -118,7 +118,7 @@ run failed or was cancelled first) has the code `not_executed`.
 
 | Type | Code | Retryable | Raised when |
 |---|---|---|---|
-| `AgentError` | `agent_failed` | yes | An agent cannot return a valid output: a limit was reached, its model call failed, or its reply stayed invalid. A new run can succeed (ADR 0009) |
+| `AgentError` | `agent_failed` | yes | An agent cannot return a valid output: a limit was reached, its model call failed, or its reply stayed invalid. A new run can succeed (ADR 0009), unless its root cause is not retryable: the supervisor then fails the step at once |
 | `InvalidReplyError` | `invalid_reply` | yes | The model's reply does not follow the expected JSON format. The model gets one correction attempt; the error then becomes the cause of an `AgentError` |
 | `InvalidDiscoveryError` | `invalid_reply` | yes | Discovery's reply selects a source, table or column that its run did not describe (`docs/discovery.md`) |
 | `InvalidAnalysisError` | `invalid_reply` | yes | The SQL Analyst's reply does not point to a complete query of its run (`docs/sql-analyst.md`) |
@@ -213,7 +213,10 @@ call counts once against `max_tool_calls`.
 | | Any exception that is not an `AskMyDataError` (`internal_error`) |
 
 These retries are per call. The supervisor's retries of a whole step (ADR 0009) come on top,
-when an agent run still fails.
+when an agent run still fails and the root cause of its `AgentError` is retryable. The
+acceptance test `tests/acceptance/test_f04_failure_handling.py` (#26) checks both levels: a tool
+that keeps failing is tried exactly `max_attempts` times per call, and the question ends with an
+explicit failure.
 
 ## Tool output size cap
 

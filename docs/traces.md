@@ -32,7 +32,7 @@ Event types:
 | `delegation_started` | The supervisor gave a step to an agent (`docs/supervisor.md`) | `step_id`, `agent`, `reason`, `child_session_id`, `depth`, `attempt`, `input` (query rows replaced by `row_count`) |
 | `delegation_ended` | The step finished | `step_id`, `status` (`done`, `failed`, `cancelled`), `attempt`, `duration_ms`, `output` (query rows replaced by `row_count`), `error_type` |
 | `step_status` | The status of a plan step changed | `step_id`, `status` (`pending`, `running`, `done`, `failed`, `cancelled`), `attempt` |
-| `arbitration` | The supervisor decided what to do after a step failed or a result was rejected | `step_id`, `attempt`, `cause`, `error_type`, `reasons` (validator's), `decision` (`retry`, `rerun_step`, `fail`), `target_step_id`, `limit` |
+| `arbitration` | The supervisor decided what to do after a step failed or a result was rejected | `step_id`, `attempt`, `cause`, `error_type` (root cause of an `agent_error`), `reasons` (validator's), `decision` (`retry`, `rerun_step`, `fail`), `target_step_id`, `limit` |
 | `answer` | The supervisor built the final answer (`docs/answer.md`) | `verification`, `answer` (text, results with query rows replaced by `row_count`, sources) |
 | `failure` | The question ended without an answer (`ask`, [errors.md](errors.md)) | `code` and `error_type` of the root cause, `message` (what the user was told), `retryable` |
 | `session_ended` | The run stopped | `stop_reason`, `iterations` |
