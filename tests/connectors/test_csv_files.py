@@ -17,7 +17,7 @@ from askmydata.connectors import (
     QueryResult,
 )
 from askmydata.connectors.base import DEFAULT_LIMITS
-from askmydata.connectors.csv_files import without_paths
+from askmydata.connectors.names import without_paths
 from askmydata.sql import SQLValidationError
 
 DATA = Path("data")

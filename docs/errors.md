@@ -73,6 +73,12 @@ only exception messages kept in `error` events, shortened.
 | `SourceUnavailableError` | `source_unavailable` | yes | The source cannot be reached, or no connection was free in time |
 | `QueryTimeoutError` | `query_timeout` | no | The query ran longer than `query_timeout`: it must be made more selective |
 
+### Source configuration (`connectors/registry.py`)
+
+| Type | Code | Retryable | Raised when |
+|---|---|---|---|
+| `SourceConfigError` | `source_config` | no | The source configuration file cannot be read, or an entry has an unknown type or invalid fields (`docs/connectors.md`) |
+
 ### SQL validation (`sql/validation.py`)
 
 | Type | Code | Retryable | Raised when |

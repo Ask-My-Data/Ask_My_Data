@@ -20,17 +20,20 @@ The demo stack already runs PostgreSQL, and the data sources already include Pos
    `pgvector/pgvector` image. One database engine holds vectors, text and metadata.
 2. **Hybrid search in the same engine:** vector similarity from pgvector and keyword search from
    PostgreSQL full-text search, then one ranking step. Results are returned with scores.
-3. **The index lives in its own schema**, written by a separate account that can only write
-   there. The read-only account used by the agents gets no access to it unless a read is needed
-   (#40). The indexing code is the only writer.
+3. **The index lives in its own schema (`rag`)**, with one account per role: the indexing
+   account is the only writer, a search account only reads it, and the read-only account used
+   by the connectors, so by the SQL the model writes, has no right on it. Neither RAG account
+   can read the dataset tables (`docs/rag.md`, Accounts).
 4. **Index only what the connectors describe and the business documentation folder contains.**
    `docs/` and `data/` are never indexed. `docs/evaluation/` holds the benchmark traps and must
    not reach the system under test (#44).
 5. **Embeddings are created at indexing time**, and re-indexing is explicit after documents
    change (#46).
-6. **The embedding model is not decided here.** It will be chosen in #40 and recorded in a new
-   ADR or an update of this one, with the retrieval quality measured on a small labelled set
-   (#41).
+6. **Embeddings: `intfloat/multilingual-e5-base`** (768 dimensions) on the CPU, pinned to one
+   commit in `rag/embeddings.py`, so French questions find English passages. **Ranking:
+   reciprocal rank fusion** of the vector and keyword rankings (`1 / (60 + rank)`), which needs
+   no comparable scores. Retrieval quality is measured on hand-written questions, never from the
+   benchmark (`docs/rag.md`, Quality).
 
 ## Consequences
 

@@ -1,10 +1,25 @@
+import asyncio
+import math
 import os
 import re
 import socket
+import zlib
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import NoReturn
 
 import pytest
+
+from askmydata.connectors import PostgresConnector
+from askmydata.rag import (
+    EMBEDDING_DIMENSIONS,
+    Embedder,
+    index_conninfo,
+    index_schema,
+    remove_source,
+)
+
+TEST_SOURCE = "__test__"
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:

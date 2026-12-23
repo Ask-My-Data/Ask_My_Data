@@ -11,7 +11,7 @@ Check the status of the linked issues before relying on a line.
 
 | Limitation | Detail | Removed by |
 |---|---|---|
-| Only part of the system is built | The harness, connectors, SQL validation and agent contracts exist, and so do the supervisor (planning, delegation, arbitration, synthesis) and the technical RAG (schema metadata, indexing, hybrid search). The Validator is in review. Discovery, the SQL Analyst, the business RAG, the backend API and the Web app are not merged. The CLI only has `version`. | #18, #19, #20, #42–#48, #53–#58 |
+| Only part of the system is built | The harness, error model, connectors, SQL validation and agent contracts exist, and so do the supervisor (planning, delegation, arbitration, synthesis), the three agents (Discovery, SQL Analyst, Validator), the technical RAG (schema metadata, indexing, hybrid search) and the ingestion of business documents. The rest of the business RAG (chunking, reindexing, citations), the backend API and the Web app are not merged. The CLI only has `version`. | #45–#48, #53–#58 |
 | No authentication | The API is meant to listen on `127.0.0.1` only. Exposing it on a network needs authentication and a new decision (ADR 0007). | A new issue |
 | One model provider | Only Gemini is implemented. Other providers are planned for the benchmark baselines only. | #70 |
 | Questions and data leave the machine | Gemini is a hosted service: the question, the schema and the rows shown to the model are sent to it. Limits on rows shown to the model reduce this. | #19, #36 |
@@ -45,7 +45,10 @@ From [connectors.md](connectors.md).
 | Types with no JSON form | PostgreSQL `money`, `point`, `xml` arrive as text. | n/a |
 | Infinite dates | `'infinity'::date` fails on PostgreSQL (`date too large`) and returns `9999-12-31` on DuckDB. | n/a |
 | One DuckDB connection per file | DuckDB shares one database object per file in a process: a source is opened once. | n/a |
-| No connector registry | A source is created by the code that opens it. Choosing a connector from configuration is planned. | #30, #53 |
+| SQLite memory is not capped | One SQLite value is capped at 10 MB, but sorts, joins and temporary data have no memory limit of their own. Only the backend container's memory limit bounds them. | #53 (container limits) |
+| A SQLite file changed while open can give wrong results | The file is read immutable (no lock), like the CSV files read once: a query running while a program writes to it can read a mix of old and new pages. Change the file only while the source is closed. | n/a |
+| One PostgreSQL source | A `postgres` source in the configuration uses the `PG*` variables, so all of them reach the same database. | A new issue if needed |
+| Registry not used yet | The registry and its configuration file exist, but the API and the CLI do not use them yet. | #53 |
 
 ## Business documentation
 

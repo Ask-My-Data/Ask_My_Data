@@ -1,8 +1,8 @@
 # Connector guide
 
-How to add a new data source (for example SQLite or MySQL) to AskMyData. Read
-[connectors.md](connectors.md) first: it shows how the two existing connectors, PostgreSQL and
-CSV/DuckDB, behave. This guide says what a new one must do.
+How to add a new data source (for example MySQL) to AskMyData. Read
+[connectors.md](connectors.md) first: it shows how the existing connectors, PostgreSQL,
+CSV/DuckDB and SQLite, behave. This guide says what a new one must do.
 
 A connector is the only way agents reach data. Everything the model sees from a source, and every
 protection around its queries, goes through it. Treat a new connector as security code.
@@ -18,7 +18,7 @@ protection around its queries, goes through it. Treat a new connector as securit
 | 5 | Apply `ConnectorLimits`: rows, result size, time, memory | `open()`, `execute()` |
 | 6 | Build results with `ResultCollector`, convert values, clean errors | `connectors/values.py` |
 | 7 | Close cleanly, even with running queries | `aclose()` |
-| 8 | Register the connector | `connectors/__init__.py` |
+| 8 | Register the connector | `connectors/registry.py` |
 | 9 | Write the tests | `tests/connectors/` |
 | 10 | Document it | `docs/connectors.md` |
 
@@ -38,7 +38,7 @@ class Connector(Protocol):
 
 | Member | Returns | Notes |
 |---|---|---|
-| `capabilities` | `Capabilities(dialect, supports_joins, max_rows)`, with `max_rows` taken from the limits | `dialect` is a sqlglot dialect name (`postgres`, `duckdb`, `sqlite`, `mysql`). The model reads it to write SQL the source accepts. |
+| `capabilities` | `Capabilities.of(DIALECT, limits)`: `dialect`, `supports_joins`, and `max_rows`, `max_result_chars` and `query_timeout` taken from the limits | `dialect` is a sqlglot dialect name (`postgres`, `duckdb`, `sqlite`, `mysql`). The model reads it to write SQL the source accepts. |
 | `schema()` | `Schema` of `Table`s with `Column`s, `primary_key` and `foreign_keys` | Read once when the source opens, then returned from memory. |
 | `execute(sql)` | `QueryResult(columns, rows, truncated)` | Every row has one value per column. |
 | `aclose()` | nothing | Releases connections and temporary files. |
@@ -159,10 +159,25 @@ garbage collected without being closed should still clean up (`weakref.finalize`
 A connector is passed to the agents as an object: they never import the class. Export the
 class from `src/askmydata/connectors/__init__.py` and add it to `__all__`.
 
-> **Today there is no connector registry.** Sources are created by the code that opens them.
-> The extensibility demo (#30) and the shared API (#53) are meant to choose a connector from
-> configuration. When that registry exists, update this section with the call to make. A new
-> connector must never require a change in the supervisor or agent code.
+Then register it, so sources of its type can be described in the configuration file
+([connectors.md](connectors.md#configuration)):
+
+```python
+class MySourceConfig(SourceConfig):
+    type: Literal["mysource"]
+    path: Path
+
+
+async def _open_mysource(config: MySourceConfig, limits: ConnectorLimits) -> Connector:
+    return await MySourceConnector.open(config.path, limits)
+
+
+register_connector("mysource", MySourceConfig, _open_mysource)
+```
+
+The built-in types are registered at the end of `connectors/registry.py`. A new connector never
+requires a change in the supervisor or agent code: `SqliteConnector` (#30) is the example, and
+`tests/connectors/test_registry.py` runs Discovery on it unchanged.
 
 ## 8. Tests
 
@@ -197,38 +212,14 @@ Add a section to [connectors.md](connectors.md) for the new source: how to open 
 are, and a table of its behaviours and limits, like the PostgreSQL and CSV sections. Say what is
 not done yet.
 
-## Worked example: a minimal connector
+## Worked example: SQLite
 
 The smallest valid connector is the fake one in `tests/connectors/test_interface.py`: it keeps one
-schema in memory and answers one query. A real connector adds the steps above. In outline:
-
-```python
-class SqliteConnector:
-    DIALECT = "sqlite"
-
-    @classmethod
-    async def open(cls, path: Path, limits: ConnectorLimits = DEFAULT_LIMITS) -> Self:
-        # open with mode=ro, read the schema, return the connector
-        ...
-
-    @property
-    def capabilities(self) -> Capabilities:
-        return Capabilities(
-            dialect=self.DIALECT, supports_joins=True, max_rows=self._limits.max_rows
-        )
-
-    async def schema(self) -> Schema:
-        return self._schema
-
-    async def execute(self, sql: str) -> QueryResult:
-        validate_query(sql, self.DIALECT, self._tables)
-        async with asyncio.timeout(self._limits.query_timeout):  # then stop the query, `timed_out`
-            return await asyncio.to_thread(self._run, sql)  # fills a ResultCollector
-
-    async def aclose(self) -> None:
-        # stop running queries, close the connection
-        ...
-```
+schema in memory and answers one query. `SqliteConnector` (`connectors/sqlite.py`,
+`connectors/sqlite_schema.py`) is a complete one, small enough to copy: read-only file, schema
+with keys, validation, an authorizer behind it, value and time limits, cancellation, errors
+without paths. Its tests (`tests/connectors/test_sqlite.py`) cover every row of the table in §8,
+and `tests/connectors/test_registry.py` shows the registration.
 
 ## Review checklist
 

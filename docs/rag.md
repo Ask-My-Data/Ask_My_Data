@@ -71,6 +71,11 @@ well; keywords alone are weak because most questions are in French and the passa
 Fusion finds more of the expected tables (questions on joins), and its first passage is slightly
 less often right, when a keyword match on a wrong table ranks high.
 
+### Acceptance test
+
+`tests/acceptance/test_f05_technical_rag.py` (F05, #43) checks the order of the results and the
+provenance of each passage seen by Discovery, with a test embedder.
+
 ## Business documentation
 
 `read_business_docs(project_root)` (`src/askmydata/rag/business_docs.py`) reads the business
