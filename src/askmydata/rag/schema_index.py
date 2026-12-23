@@ -10,9 +10,8 @@ import psycopg
 
 from askmydata.connectors.base import Connector
 from askmydata.rag.embeddings import EMBEDDING_DIMENSIONS, Embedder
+from askmydata.rag.hybrid_search import SEARCH_TEXT
 from askmydata.rag.schema_items import schema_items
-
-SEARCH_TEXT = "to_tsvector('simple', translate({}, '._', '  '))"
 
 CREATE_TABLE = f"""
 CREATE TABLE IF NOT EXISTS rag.schema_items (

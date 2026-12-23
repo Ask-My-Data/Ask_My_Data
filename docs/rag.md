@@ -80,8 +80,8 @@ provenance of each passage seen by Discovery, with a test embedder.
 
 `read_business_docs(project_root)` (`src/askmydata/rag/business_docs.py`) reads the business
 documents into clean, located text, and returns an `IngestionReport`: the documents, the files
-that could not be read (`errors`) and what was removed from the text (`warnings`). Chunking and
-indexing them come next (#45).
+that could not be read (`errors`) and what was removed from the text (`warnings`). Chunking,
+indexing and search: [Business chunks](#business-chunks).
 
 **Only `business-docs/<source>/<file>` is read.** The folder name is fixed in the code
 (`BUSINESS_DOCS_DIR`) and only the project root is given, so `docs/` and `data/` can never be
@@ -122,11 +122,45 @@ characters other than letters, digits, `_` and `-` (and `.` in file names). File
 path order, so two runs give the same report. What is not detected:
 [known limitations](known-limitations.md#business-documentation).
 
+## Business chunks
+
+`business_chunks(report.documents)` (`business_chunks.py`) cuts the sections read above into the
+passages that are indexed and searched.
+
+| Rule | Value | Why |
+|---|---|---|
+| One chunk per section | a heading section of Markdown, a page of PDF | sections are short (160 characters in the median, 1,350 at most in `business-docs/`), and a section is one definition |
+| One chunk per row of a Markdown table | the header line, then the row | a glossary term gets its own definition: Discovery copies the passage as the definition, so a whole glossary would define every term with every other |
+| Longest chunk | `MAX_CHUNK_CHARS` = 1,500 characters, cut at line ends (a longer line is cut) | about 400 tokens, under the 512 tokens e5 reads, with room for the location |
+| Overlap | none | a chunk is a whole section, a row, or a part cut at a line end |
+
+Each chunk keeps its provenance: `source` (the folder), `document` (the path, `hr/glossary.md`),
+`location` (the section or page) and a `term`: the first cell of a table row, else the last
+heading of the location (`Turnover rate`), else the document title for a PDF page. A table
+row keeps the location of its section.
+
+`index_business_docs(project_root, embedder, index_conninfo())` (`business_index.py`) reads
+`business-docs/`, chunks it, and replaces **every** row of `rag.business_chunks` in one
+transaction, with the same lock as the schema index: the table mirrors the folder, so a removed
+document is no longer found. The vector is computed on `location` + text, so a definition is
+found by its heading even when its text does not repeat it; keywords cover the term, the location
+and the text. A document cut into more than `MAX_CHUNKS_PER_DOCUMENT` = 1,000 chunks is not
+indexed and is reported as an error (the largest document of `business-docs/` gives 18 chunks): a
+5 MB file of short table rows would hold the embedder for hours. It returns a
+`BusinessIndexReport`: the number of chunks, and the `errors` and `warnings`, each also logged as a
+warning, never dropped.
+
+`search_business_docs(question, embedder, search_conninfo())` (`business_search.py`) is the same
+hybrid search as for the schema (`hybrid_search.py`: vectors, keywords, rank fusion, same limits),
+over the documents of every dataset. Each result is a `BusinessChunk` with its score and ranks.
+Discovery offers it as the `search_business_docs` tool and turns the passages it keeps into
+`definitions` (`docs/discovery.md`).
+
 ## Accounts
 
 | Account | Variables | Rights |
 |---|---|---|
-| indexing | `RAG_PGUSER`, `RAG_PGPASSWORD` | owns the `rag` schema and creates `rag.schema_items` on its first run; cannot read the dataset tables |
+| indexing | `RAG_PGUSER`, `RAG_PGPASSWORD` | owns the `rag` schema and creates `rag.schema_items` and `rag.business_chunks` on their first run; cannot read the dataset tables |
 | search | `SEARCH_PGUSER`, `SEARCH_PGPASSWORD` | reads the `rag` tables (`USAGE` and default `SELECT`), read-only transactions; cannot write, create or read the dataset tables; at most 20 connections, 1 GB of temporary files and 5 s per statement |
 
 `backend` receives the search account, never the indexing one. The read-only account used by the
