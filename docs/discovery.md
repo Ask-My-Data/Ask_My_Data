@@ -21,7 +21,8 @@ embedding model.
 1. The model receives the question and the names of the sources as one JSON document.
 2. It uses two tools, and only these:
    - `search_schema(data_source, query)`: the passages closest to the query, best first, with
-     their kind (`table`, `column`, `join`), table, column, text and score;
+     their provenance (`source`, kind, `table`, `column`, and `declared_in`, where their keys
+     are declared), text and score. The trace keeps them, so every excerpt can be traced back to its source;
    - `describe_tables(data_source, tables)`: columns, types, primary key and foreign keys of up
      to 10 tables (`MAX_TABLES_PER_CALL`), read from `connector.schema()` once per run, and the
      names that are not tables of the source (`unknown_tables`).
