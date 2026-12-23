@@ -46,6 +46,7 @@ def _connect(
     try:
         connection.execute("SET allowed_paths = ?", [[str(path) for path in files]])
         connection.execute("SET enable_external_access = false")
+        connection.execute("SET TimeZone = 'UTC'")
         connection.execute("SET lock_configuration = true")
     except BaseException:
         connection.close()
