@@ -10,7 +10,11 @@ from askmydata.rag.business_docs import (
     Section,
     read_business_docs,
 )
-from askmydata.rag.business_index import BusinessIndexReport, index_business_docs
+from askmydata.rag.business_index import (
+    BusinessDocsMissingError,
+    BusinessIndexReport,
+    index_business_docs,
+)
 from askmydata.rag.business_search import BusinessSearchResult, search_business_docs
 from askmydata.rag.embeddings import (
     EMBEDDING_DIMENSIONS,
@@ -33,6 +37,7 @@ __all__ = [
     "read_business_docs",
     "BusinessChunk",
     "business_chunks",
+    "BusinessDocsMissingError",
     "BusinessIndexReport",
     "index_business_docs",
     "BusinessSearchResult",

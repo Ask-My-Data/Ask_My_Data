@@ -138,6 +138,7 @@ run failed or was cancelled first) has the code `not_executed`.
 |---|---|---|---|
 | `DocumentError` | `document_unreadable` | no | A file of `business-docs/` cannot be read. It is reported for that file in the `IngestionReport` and the other files are still read (`docs/rag.md`) |
 | `PdfError` | `document_unreadable` | no | A PDF cannot be parsed, is protected by a password, or has more than 200 pages. It becomes a `DocumentError` for its file |
+| `BusinessDocsMissingError` | `business_docs_missing` | no | `business-docs/` is not a folder of the project given to `index_business_docs`: the index is left as it is (`askmydata reindex` run from another folder) |
 
 ### Injected faults (`faults/errors.py`)
 

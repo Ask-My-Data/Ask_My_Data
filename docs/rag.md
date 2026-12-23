@@ -145,6 +145,27 @@ indexed and is reported as an error (the largest document of `business-docs/` gi
 `BusinessIndexReport`: the number of chunks, and the `errors` and `warnings`, each also logged as a
 warning, never dropped.
 
+### Reindexing
+
+`askmydata reindex [--root <project>]` runs `index_business_docs` with e5 and the indexing account,
+after a document of `business-docs/` was added, edited or removed. Every document is chunked and
+embedded again (the current documentation takes a few seconds), so an edited definition replaces
+the old one and a removed document is no longer found. The report also lists the documents
+`added`, `changed` and `removed`: the old passages (location, term, text) are read in the same
+transaction, before they are deleted, then compared with the new ones per document, whatever their
+order. Indexing waits at most `LOCK_TIMEOUT` = 30 s for a session that holds the table, then fails.
+
+| Case | Index | Exit code |
+|---|---|---|
+| Documents read | replaced | 0 |
+| A file not indexed (unreadable, too many chunks) | replaced without it: it is listed in `errors`, and in `removed` if it was indexed | 1 |
+| `business-docs/` is not a folder of `--root` (run from another folder) | left as it is (`BusinessDocsMissingError`) | 2 |
+| `RAG_PGUSER` / `RAG_PGPASSWORD` missing, `embeddings` group not installed, database error (not reachable, table held more than 30 s) | not touched | 2 |
+
+A file that cannot be read any more loses its rows rather than keep its last version: the index
+holds what can be read now, and an unreadable file may have been tampered with. An empty
+`business-docs/` empties the index. The backend API (#53) will call the same function.
+
 `search_business_docs(question, embedder, search_conninfo())` (`business_search.py`) is the same
 hybrid search as for the schema (`hybrid_search.py`: vectors, keywords, rank fusion, same limits),
 over the documents of every dataset. Each result is a `BusinessChunk` with its score and ranks.
