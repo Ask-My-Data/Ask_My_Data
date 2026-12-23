@@ -56,9 +56,13 @@ class SearchParams(Record):
 
 
 class Passage(Record):
+    """A passage of the schema search and its provenance (`askmydata.rag.SchemaItem`)."""
+
+    source: str
     kind: str
     table: str
     column: str | None
+    declared_in: str | None
     text: str
     score: float
 
@@ -161,9 +165,11 @@ def discovery_tools(
         return SearchOutput(
             passages=tuple(
                 Passage(
+                    source=result.item.source,
                     kind=result.item.kind,
                     table=result.item.table,
                     column=result.item.column,
+                    declared_in=result.item.declared_in,
                     text=result.item.text,
                     score=result.score,
                 )
@@ -194,8 +200,9 @@ def discovery_tools(
         name=SEARCH_TOOL,
         description=(
             "Search the descriptions of the tables, columns and joins of one data source and "
-            "return the passages closest to the query, best first, with their table, column and "
-            "score. Use words of the question or business terms."
+            "return the passages closest to the query, best first, with their provenance (source, "
+            "table, column, where their keys are declared) and score. Use words of the question "
+            "or business terms."
         ),
         params=SearchParams,
         output=SearchOutput,

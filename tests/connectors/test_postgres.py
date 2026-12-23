@@ -231,6 +231,15 @@ def test_each_query_runs_in_a_read_only_transaction_whatever_the_session_default
 
 
 @pytest.mark.usefixtures("unchecked")
+def test_each_query_runs_in_utc_whatever_the_session_time_zone() -> None:
+    sql = "SELECT current_setting('TimeZone'), extract(timezone FROM now())"
+
+    result = run(sql, conninfo="options='-c TimeZone=Europe/Paris'")
+
+    assert result.rows == (("UTC", 0),)
+
+
+@pytest.mark.usefixtures("unchecked")
 def test_session_state_is_discarded_before_a_connection_is_reused() -> None:
     async def use(connector: PostgresConnector) -> QueryResult:
         await connector.execute("SELECT pg_advisory_lock(42)")

@@ -131,7 +131,8 @@ class PostgresConnector:
                 try:
                     async with asyncio.timeout(limits.query_timeout + SERVER_TIMEOUT_GRACE):
                         await connection.execute(
-                            "SELECT set_config('statement_timeout', %s, true)",
+                            "SELECT set_config('statement_timeout', %s, true),"
+                            " set_config('TimeZone', 'UTC', true)",
                             [str(max(1, round(limits.query_timeout * 1000)))],
                         )
                         async with connection.cursor(name="query") as cursor:

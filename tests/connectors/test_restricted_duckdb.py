@@ -1,4 +1,6 @@
+import os
 import shutil
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -199,6 +201,7 @@ def test_network_and_extensions_are_disabled(
         "RESET enable_external_access",
         "SET memory_limit = '64GB'",
         "SET threads = 64",
+        "SET TimeZone = 'Europe/Paris'",
     ],
 )
 def test_settings_are_locked(connection: duckdb.DuckDBPyConnection, sql: str) -> None:
@@ -217,3 +220,35 @@ def test_memory_and_threads_are_limited_on_both_connections(
         ).fetchone()
 
     assert settings == ("95.3 MiB", 3)
+
+
+@pytest.fixture
+def host_in_new_york() -> Iterator[None]:
+    """DuckDB takes the host's time zone (`TZ`) when a connection opens.
+
+    `time.tzset` changes it for the whole process: tests running in threads would see it.
+    """
+    before = os.environ.get("TZ")
+    os.environ["TZ"] = "America/New_York"
+    time.tzset()
+    try:
+        with duckdb.connect() as probe:
+            assert probe.execute("SELECT current_setting('TimeZone')").fetchone() != ("UTC",)
+        yield
+    finally:
+        if before is None:
+            del os.environ["TZ"]
+        else:
+            os.environ["TZ"] = before
+        time.tzset()
+
+
+@pytest.mark.usefixtures("host_in_new_york")
+@pytest.mark.parametrize("connect", [connect_read_only, connect_writable])
+def test_both_connections_use_utc_whatever_the_host_time_zone(
+    files: Files, connect: Callable[..., duckdb.DuckDBPyConnection]
+) -> None:
+    with connect(files.database, [], DEFAULT_LIMITS) as connection:
+        zone = connection.execute("SELECT current_setting('TimeZone')").fetchone()
+
+    assert zone == ("UTC",)

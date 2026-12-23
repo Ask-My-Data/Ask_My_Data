@@ -215,7 +215,7 @@ Checked against `main` on 2026-12-21.
 | Error model and user-facing failures, timeouts, bounded retries, fault injection | Merged (#22–#25). The F04 acceptance test in review (#26) |
 | LLM adapters (Gemini, mock) | Merged |
 | Tool registry | Merged |
-| Connectors (PostgreSQL, CSV/DuckDB, SQLite), the source registry, SQL validation | Merged (SQLite and the registry: #30) |
+| Connectors (PostgreSQL, CSV/DuckDB, SQLite), the source registry, SQL validation | Merged (SQLite and the registry: #30). The F07 acceptance test, same question on two sources, in review (#31) |
 | Resource limits (#36), secret isolation (#37) | Merged |
 | Agent contracts | Merged |
 | Supervisor (planning, delegation, arbitration, synthesis, acceptance test) | Merged (#12–#16) |

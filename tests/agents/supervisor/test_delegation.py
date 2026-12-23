@@ -40,6 +40,7 @@ from askmydata.harness.models import (
     StepStatusPayload,
 )
 from askmydata.harness.trace import EventLog
+from askmydata.llm import LLMConfigError, LLMOutputLimitError, LLMUnavailableError
 
 QUESTION = "Compare the average order value of web and mobile orders in 2025."
 CAPABILITIES = Capabilities(dialect="duckdb", supports_joins=True, max_rows=1000)
@@ -528,6 +529,45 @@ def test_a_step_that_keeps_failing_fails_the_run_explicitly(tmp_path: Path) -> N
     assert failure.error_type == "StepFailedError"
     assert scenario.final_statuses()["t2"] == "failed"
     assert "t4" not in {e.step_id for e in scenario.payloads(DelegationEndedPayload)}
+
+
+def failed_from(cause: Exception) -> AgentError:
+    """An `AgentError` raised from `cause`, as agents wrap the errors they cannot handle."""
+    try:
+        raise AgentError("the model call failed") from cause
+    except AgentError as error:
+        return error
+
+
+@pytest.mark.parametrize(
+    "cause",
+    [LLMConfigError("missing key"), LLMOutputLimitError("cut off")],
+    ids=lambda e: type(e).__name__,
+)
+def test_a_step_whose_root_cause_is_not_retryable_runs_once(
+    tmp_path: Path, cause: Exception
+) -> None:
+    scenario = Scenario(tmp_path)
+    scenario.team.failing["sql_analyst", "Count delivered orders in 2025."] = failed_from(cause)
+
+    with pytest.raises(StepFailedError):
+        scenario.run(SIMPLE)
+
+    assert len(scenario.team.inputs("sql_analyst")) == 1
+    assert scenario.decisions() == [("t2", "agent_error", "fail", None, None)]
+    [decision] = scenario.payloads(ArbitrationPayload)
+    assert decision.error_type == type(cause).__name__  # the root cause explains the decision
+
+
+def test_a_step_whose_root_cause_is_retryable_runs_again(tmp_path: Path) -> None:
+    scenario = Scenario(tmp_path)
+    key = ("sql_analyst", "Count delivered orders in 2025.")
+    scenario.team.flaky[key] = [failed_from(LLMUnavailableError("HTTP 503"))]
+
+    scenario.run(SIMPLE)
+
+    assert len(scenario.team.inputs("sql_analyst")) == 2
+    assert scenario.decisions() == [("t2", "agent_error", "retry", "t2", None)]
 
 
 def test_the_retry_budget_of_the_run_is_shared_by_every_step(tmp_path: Path) -> None:

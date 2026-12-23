@@ -52,7 +52,13 @@ FILES = {
     "schema.sql": SCHEMA,
 }
 PASSAGE = SearchResult(
-    item=SchemaItem(source=SOURCE, kind="table", table="shop.orders", text="Orders of customers."),
+    item=SchemaItem(
+        source=SOURCE,
+        kind="table",
+        table="shop.orders",
+        declared_in="shop/schema.sql",
+        text="Orders of customers.",
+    ),
     score=0.03,
     vector_rank=1,
 )
@@ -246,7 +252,7 @@ def test_a_foreign_key_needs_the_column_it_points_to(tmp_path: Path) -> None:
     assert orders.foreign_keys == ()
 
 
-def test_the_search_results_go_back_to_the_model(tmp_path: Path) -> None:
+def test_the_search_results_go_back_to_the_model_with_their_provenance(tmp_path: Path) -> None:
     scenario = Scenario(
         tmp_path,
         call("search_schema", query="orders per customer"),
@@ -267,9 +273,11 @@ def test_the_search_results_go_back_to_the_model(tmp_path: Path) -> None:
     assert observation.output == {
         "passages": [
             {
+                "source": SOURCE,
                 "kind": "table",
                 "table": "shop.orders",
                 "column": None,
+                "declared_in": "shop/schema.sql",
                 "text": "Orders of customers.",
                 "score": 0.03,
             }
