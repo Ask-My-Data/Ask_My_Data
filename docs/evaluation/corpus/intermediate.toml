@@ -1,0 +1,710 @@
+author = "Tomastarau"
+
+[[cases]]
+id = "I01"
+group = "intermediate"
+datasets = ["ecommerce"]
+question = "What was the revenue of 2024?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT ROUND(CAST(sum(oi.quantity * oi.unit_price) AS NUMERIC(20, 8)), 2) AS revenue
+FROM ecommerce.order_items AS oi
+JOIN ecommerce.orders AS o ON o.order_id = oi.order_id
+WHERE o.status IN ('delivered', 'shipped') AND EXTRACT(YEAR FROM o.order_date) = 2024
+'''
+columns = ["revenue"]
+rows = [
+  [251863.85],
+]
+traps = ["ecommerce.price_history", "ecommerce.order_status"]
+criteria = "Counted orders only, at the price paid (order_items.unit_price)."
+
+[[cases]]
+id = "I02"
+group = "intermediate"
+datasets = ["ecommerce"]
+question = "What was the revenue of each month of 2025?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "table"
+reference_sql = '''
+SELECT EXTRACT(MONTH FROM o.order_date) AS month, ROUND(CAST(sum(oi.quantity * oi.unit_price) AS NUMERIC(20, 8)), 2) AS revenue
+FROM ecommerce.order_items AS oi
+JOIN ecommerce.orders AS o ON o.order_id = oi.order_id
+WHERE o.status IN ('delivered', 'shipped') AND EXTRACT(YEAR FROM o.order_date) = 2025
+GROUP BY EXTRACT(MONTH FROM o.order_date)
+ORDER BY month
+'''
+columns = ["month", "revenue"]
+rows = [
+  [1, 20283.3],
+  [2, 17333.5],
+  [3, 24899.2],
+  [4, 25394.1],
+  [5, 26522.4],
+  [6, 23767.4],
+  [7, 27283.1],
+  [8, 24088],
+  [9, 25326.2],
+  [10, 35237.4],
+  [11, 38388],
+  [12, 45048],
+]
+ordered = true
+traps = ["ecommerce.price_history", "ecommerce.order_status"]
+criteria = "Twelve months in calendar order, counted orders at the price paid."
+
+[[cases]]
+id = "I03"
+group = "intermediate"
+datasets = ["ecommerce"]
+question = "What was the revenue of each product category in 2025?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "table"
+reference_sql = '''
+SELECT p.category, ROUND(CAST(sum(oi.quantity * oi.unit_price) AS NUMERIC(20, 8)), 2) AS revenue
+FROM ecommerce.order_items AS oi
+JOIN ecommerce.orders AS o ON o.order_id = oi.order_id
+JOIN ecommerce.products AS p ON p.product_id = oi.product_id
+WHERE o.status IN ('delivered', 'shipped') AND EXTRACT(YEAR FROM o.order_date) = 2025
+GROUP BY p.category
+ORDER BY p.category
+'''
+columns = ["category", "revenue"]
+rows = [
+  ["Beauty", 15717],
+  ["Books", 19383],
+  ["Electronics", 178999],
+  ["Home", 70244.8],
+  ["Sports", 49226.8],
+]
+traps = ["ecommerce.price_history", "ecommerce.order_status"]
+criteria = "Category from products, amount from the order lines of counted orders."
+
+[[cases]]
+id = "I04"
+group = "intermediate"
+datasets = ["ecommerce"]
+question = "What was the revenue of each sales channel in 2024?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "table"
+reference_sql = '''
+SELECT o.channel, ROUND(CAST(sum(oi.quantity * oi.unit_price) AS NUMERIC(20, 8)), 2) AS revenue
+FROM ecommerce.order_items AS oi
+JOIN ecommerce.orders AS o ON o.order_id = oi.order_id
+WHERE o.status IN ('delivered', 'shipped') AND EXTRACT(YEAR FROM o.order_date) = 2024
+GROUP BY o.channel
+ORDER BY o.channel
+'''
+columns = ["channel", "revenue"]
+rows = [
+  ["mobile", 106617.69],
+  ["store", 31776.21],
+  ["web", 113469.95],
+]
+traps = ["ecommerce.order_status"]
+criteria = "One row per channel: web, mobile, store."
+
+[[cases]]
+id = "I05"
+group = "intermediate"
+datasets = ["ecommerce"]
+question = "What was the number of orders in 2025, as defined by Sales Analytics?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT count(DISTINCT o.order_id) AS orders
+FROM ecommerce.orders AS o
+WHERE o.status IN ('delivered', 'shipped') AND EXTRACT(YEAR FROM o.order_date) = 2025
+'''
+columns = ["orders"]
+rows = [
+  [2535],
+]
+traps = ["ecommerce.order_status"]
+criteria = "Counted orders only (delivered and shipped)."
+
+[[cases]]
+id = "I06"
+group = "intermediate"
+datasets = ["ecommerce"]
+question = "What was the average order value in 2024?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT ROUND(CAST(sum(oi.quantity * oi.unit_price) / count(DISTINCT o.order_id) AS NUMERIC(20, 8)), 2) AS average_order_value
+FROM ecommerce.order_items AS oi
+JOIN ecommerce.orders AS o ON o.order_id = oi.order_id
+WHERE o.status IN ('delivered', 'shipped') AND EXTRACT(YEAR FROM o.order_date) = 2024
+'''
+columns = ["average_order_value"]
+rows = [
+  [121.32],
+]
+traps = ["ecommerce.order_status"]
+criteria = "Revenue divided by the number of counted orders."
+
+[[cases]]
+id = "I07"
+group = "intermediate"
+datasets = ["ecommerce"]
+question = "What was the cancellation rate in 2025, as a percentage?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT ROUND(CAST(100.0 * sum(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) / count(*) AS NUMERIC(20, 8)), 2) AS cancellation_rate
+FROM ecommerce.orders
+WHERE EXTRACT(YEAR FROM order_date) = 2025
+'''
+columns = ["cancellation_rate"]
+rows = [
+  [5.99],
+]
+tolerance = { relative = 0.0, absolute = 0.1 }
+criteria = "Cancelled orders over all orders of 2025."
+
+[[cases]]
+id = "I08"
+group = "intermediate"
+datasets = ["ecommerce"]
+question = "What was the return rate in 2024, as a percentage?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT ROUND(CAST(100.0 * sum(CASE WHEN status = 'returned' THEN 1 ELSE 0 END) / sum(CASE WHEN status IN ('delivered', 'returned') THEN 1 ELSE 0 END) AS NUMERIC(20, 8)), 2) AS return_rate
+FROM ecommerce.orders
+WHERE EXTRACT(YEAR FROM order_date) = 2024
+'''
+columns = ["return_rate"]
+rows = [
+  [5.59],
+]
+tolerance = { relative = 0.0, absolute = 0.1 }
+criteria = "Returned over delivered plus returned; shipped orders are left out."
+
+[[cases]]
+id = "I09"
+group = "intermediate"
+datasets = ["ecommerce"]
+question = "How many items per order were sold on average in 2025?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT ROUND(CAST(1.0 * sum(oi.quantity) / count(DISTINCT o.order_id) AS NUMERIC(20, 8)), 2) AS items_per_order
+FROM ecommerce.order_items AS oi
+JOIN ecommerce.orders AS o ON o.order_id = oi.order_id
+WHERE o.status IN ('delivered', 'shipped') AND EXTRACT(YEAR FROM o.order_date) = 2025
+'''
+columns = ["items_per_order"]
+rows = [
+  [2.23],
+]
+traps = ["ecommerce.order_status"]
+criteria = "Sum of quantities over the number of counted orders."
+
+[[cases]]
+id = "I10"
+group = "intermediate"
+datasets = ["ecommerce"]
+question = "Which 4 products sold the most units in counted orders in 2025?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "ranking"
+reference_sql = '''
+SELECT p.name, sum(oi.quantity) AS units
+FROM ecommerce.order_items AS oi
+JOIN ecommerce.orders AS o ON o.order_id = oi.order_id
+JOIN ecommerce.products AS p ON p.product_id = oi.product_id
+WHERE o.status IN ('delivered', 'shipped') AND EXTRACT(YEAR FROM o.order_date) = 2025
+GROUP BY p.name
+ORDER BY units DESC
+LIMIT 4
+'''
+columns = ["name", "units"]
+rows = [
+  ["Wireless headphones", 329],
+  ["Smartwatch", 318],
+  ["E-reader", 316],
+  ["USB-C charger", 309],
+]
+criteria = "Products ordered by units sold, highest first."
+
+[[cases]]
+id = "I11"
+group = "intermediate"
+datasets = ["ecommerce"]
+question = "How many counted orders did customers of each country place in 2025?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "table"
+reference_sql = '''
+SELECT c.country, count(*) AS orders
+FROM ecommerce.orders AS o
+JOIN ecommerce.customers AS c ON c.customer_id = o.customer_id
+WHERE o.status IN ('delivered', 'shipped') AND EXTRACT(YEAR FROM o.order_date) = 2025
+GROUP BY c.country
+ORDER BY c.country
+'''
+columns = ["country", "orders"]
+rows = [
+  ["Belgium", 163],
+  ["Canada", 121],
+  ["France", 2135],
+  ["Switzerland", 116],
+]
+criteria = "Joins orders to customers; one row per country."
+
+[[cases]]
+id = "I12"
+group = "intermediate"
+datasets = ["ecommerce"]
+question = "How many distinct customers placed at least one counted order in 2024?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT count(DISTINCT o.customer_id) AS customers
+FROM ecommerce.orders AS o
+WHERE o.status IN ('delivered', 'shipped') AND EXTRACT(YEAR FROM o.order_date) = 2024
+'''
+columns = ["customers"]
+rows = [
+  [448],
+]
+traps = ["ecommerce.homonyms"]
+criteria = "Distinct customer_id, not distinct names."
+
+[[cases]]
+id = "I13"
+group = "intermediate"
+datasets = ["ecommerce"]
+question = "What was the gross merchandise value (GMV) of 2025?"
+documents = ["ecommerce/kpi-definitions.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT ROUND(CAST(sum(oi.quantity * oi.unit_price) AS NUMERIC(20, 8)), 2) AS gmv
+FROM ecommerce.order_items AS oi
+JOIN ecommerce.orders AS o ON o.order_id = oi.order_id
+WHERE EXTRACT(YEAR FROM o.order_date) = 2025
+'''
+columns = ["gmv"]
+rows = [
+  [374383.4],
+]
+traps = ["ecommerce.price_history"]
+criteria = "Orders of every status, at the price paid."
+
+[[cases]]
+id = "I14"
+group = "intermediate"
+datasets = ["hr"]
+question = "How many employees were in post on 2025-06-30?"
+documents = ["hr/glossary.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS employees
+FROM hr.employees AS e
+WHERE e.hire_date <= DATE '2025-06-30' AND (e.termination_date IS NULL OR e.termination_date > DATE '2025-06-30')
+'''
+columns = ["employees"]
+rows = [
+  [246],
+]
+traps = ["hr.former_employees"]
+criteria = "Hired on or before the date and not terminated on that date; every contract."
+
+[[cases]]
+id = "I15"
+group = "intermediate"
+datasets = ["hr"]
+question = "How many employees were in post in each department on 2025-12-31?"
+documents = ["hr/kpi-definitions.md"]
+answer_type = "table"
+reference_sql = '''
+SELECT d.name AS department, count(*) AS employees
+FROM hr.employees AS e
+JOIN hr.departments AS d ON d.department_id = e.department_id
+WHERE e.hire_date <= DATE '2025-12-31' AND (e.termination_date IS NULL OR e.termination_date > DATE '2025-12-31')
+GROUP BY d.name
+ORDER BY d.name
+'''
+columns = ["department", "employees"]
+rows = [
+  ["Customer Support", 37],
+  ["Engineering", 75],
+  ["Finance", 15],
+  ["Human Resources", 16],
+  ["Legal", 2],
+  ["Marketing", 33],
+  ["Operations", 19],
+  ["Sales", 52],
+]
+traps = ["hr.no_department", "hr.former_employees"]
+criteria = "One row per department; the employees without a department are mentioned apart."
+
+[[cases]]
+id = "I16"
+group = "intermediate"
+datasets = ["hr"]
+question = "What was the average salary of full-time employees in post on 2025-12-31, per department?"
+documents = ["hr/kpi-definitions.md"]
+answer_type = "table"
+reference_sql = '''
+SELECT d.name AS department, ROUND(CAST(avg(e.salary) AS NUMERIC(20, 8)), 2) AS average_salary
+FROM hr.employees AS e
+JOIN hr.departments AS d ON d.department_id = e.department_id
+WHERE e.contract = 'full_time' AND e.hire_date <= DATE '2025-12-31' AND (e.termination_date IS NULL OR e.termination_date > DATE '2025-12-31')
+GROUP BY d.name
+ORDER BY d.name
+'''
+columns = ["department", "average_salary"]
+rows = [
+  ["Customer Support", 37760.17],
+  ["Engineering", 59619.37],
+  ["Finance", 59297.1],
+  ["Human Resources", 42954.14],
+  ["Legal", 62615.76],
+  ["Marketing", 47729.6],
+  ["Operations", 43436.52],
+  ["Sales", 48994.74],
+]
+traps = ["hr.former_employees"]
+criteria = "Full-time employees in post only, grouped by department name."
+
+[[cases]]
+id = "I17"
+group = "intermediate"
+datasets = ["hr"]
+question = "How many employees left the company in 2024 and in 2025?"
+documents = ["hr/kpi-definitions.md"]
+answer_type = "table"
+reference_sql = '''
+SELECT EXTRACT(YEAR FROM termination_date) AS year, count(*) AS leavers
+FROM hr.employees
+WHERE EXTRACT(YEAR FROM termination_date) IN (2024, 2025)
+GROUP BY EXTRACT(YEAR FROM termination_date)
+ORDER BY year
+'''
+columns = ["year", "leavers"]
+rows = [
+  [2024, 11],
+  [2025, 17],
+]
+criteria = "One row per year with its leavers."
+
+[[cases]]
+id = "I18"
+group = "intermediate"
+datasets = ["hr"]
+question = "How many employees were hired each year from 2015 to 2025?"
+documents = ["hr/kpi-definitions.md"]
+answer_type = "table"
+reference_sql = '''
+SELECT EXTRACT(YEAR FROM hire_date) AS year, count(*) AS hires
+FROM hr.employees
+GROUP BY EXTRACT(YEAR FROM hire_date)
+ORDER BY year
+'''
+columns = ["year", "hires"]
+rows = [
+  [2015, 32],
+  [2016, 18],
+  [2017, 22],
+  [2018, 24],
+  [2019, 29],
+  [2020, 25],
+  [2021, 30],
+  [2022, 22],
+  [2023, 33],
+  [2024, 38],
+  [2025, 27],
+]
+ordered = true
+criteria = "Eleven years in order, every hire counted, former employees included."
+
+[[cases]]
+id = "I19"
+group = "intermediate"
+datasets = ["hr"]
+question = "Which 3 departments had the highest payroll of their full-time and part-time employees in post on 2025-12-31?"
+documents = ["hr/kpi-definitions.md"]
+answer_type = "ranking"
+reference_sql = '''
+SELECT d.name AS department, ROUND(CAST(sum(e.salary) AS NUMERIC(20, 8)), 2) AS payroll
+FROM hr.employees AS e
+JOIN hr.departments AS d ON d.department_id = e.department_id
+WHERE e.contract IN ('full_time', 'part_time') AND e.hire_date <= DATE '2025-12-31' AND (e.termination_date IS NULL OR e.termination_date > DATE '2025-12-31')
+GROUP BY d.name
+ORDER BY payroll DESC
+LIMIT 3
+'''
+columns = ["department", "payroll"]
+rows = [
+  ["Engineering", 3927802.16],
+  ["Sales", 2182083.7],
+  ["Marketing", 1313446.92],
+]
+traps = ["hr.former_employees"]
+criteria = "Departments ordered by the sum of salaries of their full-time and part-time employees in post."
+
+[[cases]]
+id = "I20"
+group = "intermediate"
+datasets = ["hr"]
+question = "Which 3 managers have the most direct reports, counting current and former employees?"
+documents = ["hr/kpi-definitions.md"]
+answer_type = "ranking"
+reference_sql = '''
+SELECT m.employee_id, m.job_title, count(*) AS direct_reports
+FROM hr.employees AS e
+JOIN hr.employees AS m ON m.employee_id = e.manager_id
+GROUP BY m.employee_id, m.job_title
+ORDER BY direct_reports DESC
+LIMIT 3
+'''
+columns = ["employee_id", "job_title", "direct_reports"]
+rows = [
+  [2, "Head of Engineering", 83],
+  [3, "Head of Sales", 63],
+  [7, "Head of Customer Support", 46],
+]
+criteria = "Span of control: employees whose manager_id is the manager; identified by employee_id."
+
+[[cases]]
+id = "I21"
+group = "intermediate"
+datasets = ["hr"]
+question = "How many employees were in post on 2025-12-31 for each contract type?"
+documents = ["hr/kpi-definitions.md"]
+answer_type = "table"
+reference_sql = '''
+SELECT e.contract, count(*) AS employees
+FROM hr.employees AS e
+WHERE e.hire_date <= DATE '2025-12-31' AND (e.termination_date IS NULL OR e.termination_date > DATE '2025-12-31')
+GROUP BY e.contract
+ORDER BY e.contract
+'''
+columns = ["contract", "employees"]
+rows = [
+  ["full_time", 210],
+  ["intern", 18],
+  ["part_time", 25],
+]
+traps = ["hr.former_employees"]
+criteria = "One row per contract."
+
+[[cases]]
+id = "I22"
+group = "intermediate"
+datasets = ["hr"]
+question = "What was the part-time share on 2025-12-31, as a percentage?"
+documents = ["hr/kpi-definitions.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT ROUND(CAST(100.0 * sum(CASE WHEN e.contract = 'part_time' THEN 1 ELSE 0 END) / count(*) AS NUMERIC(20, 8)), 2) AS part_time_share
+FROM hr.employees AS e
+WHERE e.hire_date <= DATE '2025-12-31' AND (e.termination_date IS NULL OR e.termination_date > DATE '2025-12-31')
+'''
+columns = ["part_time_share"]
+rows = [
+  [9.88],
+]
+tolerance = { relative = 0.0, absolute = 0.1 }
+traps = ["hr.former_employees"]
+criteria = "Part-time employees in post over the headcount (every contract)."
+
+[[cases]]
+id = "I23"
+group = "intermediate"
+datasets = ["energy"]
+question = "What was the total consumption of each site type in 2024, in MWh?"
+documents = ["energy/kpi-definitions.md"]
+answer_type = "table"
+reference_sql = '''
+SELECT site_type, ROUND(CAST(sum(consumption_kwh) / 1000 AS NUMERIC(20, 8)), 2) AS consumption_mwh
+FROM energy.readings
+WHERE EXTRACT(YEAR FROM reading_date) = 2024
+GROUP BY site_type
+ORDER BY site_type
+'''
+columns = ["site_type", "consumption_mwh"]
+rows = [
+  ["office", 859.7],
+  ["store", 694.22],
+  ["warehouse", 2245.34],
+]
+criteria = "kWh summed per site type and divided by 1,000."
+
+[[cases]]
+id = "I24"
+group = "intermediate"
+datasets = ["energy"]
+question = "What was the average daily consumption of each site in 2024?"
+documents = ["energy/kpi-definitions.md"]
+answer_type = "table"
+reference_sql = '''
+SELECT site_code, ROUND(CAST(avg(consumption_kwh) AS NUMERIC(20, 8)), 2) AS average_kwh
+FROM energy.readings
+WHERE EXTRACT(YEAR FROM reading_date) = 2024
+GROUP BY site_code
+ORDER BY site_code
+'''
+columns = ["site_code", "average_kwh"]
+rows = [
+  ["OF-01", 892.47],
+  ["OF-02", 607.75],
+  ["OF-03", 467.03],
+  ["OF-04", 381.66],
+  ["ST-01", 651.23],
+  ["ST-02", 546.67],
+  ["ST-03", 519.98],
+  ["ST-04", 536.64],
+  ["WH-01", 1746.63],
+  ["WH-02", 1462.13],
+  ["WH-03", 1547.25],
+  ["WH-04", 1378.79],
+]
+traps = ["energy.late_opening"]
+criteria = "Mean of the daily readings of each site over its days of 2024."
+
+[[cases]]
+id = "I25"
+group = "intermediate"
+datasets = ["energy"]
+question = "What was the total consumption of all sites for each month of 2024, in kWh?"
+documents = ["energy/kpi-definitions.md"]
+answer_type = "table"
+reference_sql = '''
+SELECT EXTRACT(MONTH FROM reading_date) AS month, ROUND(CAST(sum(consumption_kwh) AS NUMERIC(20, 8)), 2) AS consumption_kwh
+FROM energy.readings
+WHERE EXTRACT(YEAR FROM reading_date) = 2024
+GROUP BY EXTRACT(MONTH FROM reading_date)
+ORDER BY month
+'''
+columns = ["month", "consumption_kwh"]
+rows = [
+  [1, 393166.7],
+  [2, 350372.9],
+  [3, 331577.9],
+  [4, 288601.2],
+  [5, 278901],
+  [6, 266935.7],
+  [7, 284482.9],
+  [8, 275496],
+  [9, 280168.2],
+  [10, 313000.1],
+  [11, 347200.5],
+  [12, 389349.7],
+]
+ordered = true
+criteria = "Twelve months in calendar order."
+
+[[cases]]
+id = "I26"
+group = "intermediate"
+datasets = ["energy"]
+question = "What was the average outdoor temperature in Paris for each month of 2025?"
+answer_type = "table"
+reference_sql = '''
+SELECT EXTRACT(MONTH FROM reading_date) AS month, ROUND(CAST(avg(temperature_c) AS NUMERIC(20, 8)), 2) AS temperature_c
+FROM energy.readings
+WHERE city = 'Paris' AND EXTRACT(YEAR FROM reading_date) = 2025
+GROUP BY EXTRACT(MONTH FROM reading_date)
+ORDER BY month
+'''
+columns = ["month", "temperature_c"]
+rows = [
+  [1, 4.42],
+  [2, 5.22],
+  [3, 8.23],
+  [4, 11.91],
+  [5, 16.41],
+  [6, 19.82],
+  [7, 20.58],
+  [8, 19.83],
+  [9, 16.76],
+  [10, 12.66],
+  [11, 7.64],
+  [12, 4.84],
+]
+ordered = true
+criteria = "Mean of temperature_c over the Paris sites and days of each month."
+
+[[cases]]
+id = "I27"
+group = "intermediate"
+datasets = ["energy"]
+question = "How many heating degree days did site OF-01 have in 2024?"
+documents = ["energy/kpi-definitions.md", "energy/glossary.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT ROUND(CAST(sum(CASE WHEN temperature_c < 15 THEN 15 - temperature_c ELSE 0 END) AS NUMERIC(20, 8)), 2) AS hdd
+FROM energy.readings
+WHERE site_code = 'OF-01' AND EXTRACT(YEAR FROM reading_date) = 2024
+'''
+columns = ["hdd"]
+rows = [
+  [1502.5],
+]
+criteria = "Sum over the days of max(0, 15 - temperature_c)."
+
+[[cases]]
+id = "I28"
+group = "intermediate"
+datasets = ["energy"]
+question = "Which 3 sites had the highest total consumption in 2024?"
+documents = ["energy/kpi-definitions.md"]
+answer_type = "ranking"
+reference_sql = '''
+SELECT site_code, ROUND(CAST(sum(consumption_kwh) AS NUMERIC(20, 8)), 2) AS consumption_kwh
+FROM energy.readings
+WHERE EXTRACT(YEAR FROM reading_date) = 2024
+GROUP BY site_code
+ORDER BY consumption_kwh DESC
+LIMIT 3
+'''
+columns = ["site_code", "consumption_kwh"]
+rows = [
+  ["WH-01", 639267.1],
+  ["WH-03", 566292.3],
+  ["WH-02", 535139.4],
+]
+criteria = "Sites ordered by their total kWh of 2024."
+
+[[cases]]
+id = "I29"
+group = "intermediate"
+datasets = ["energy"]
+question = "What was the reading coverage of site WH-03 in February 2025, as a percentage of days with a valid consumption reading?"
+documents = ["energy/kpi-definitions.md", "energy/glossary.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT ROUND(CAST(100.0 * count(*) / 28 AS NUMERIC(20, 8)), 2) AS coverage
+FROM energy.readings AS r
+WHERE r.site_code = 'WH-03' AND r.reading_date BETWEEN DATE '2025-02-01' AND DATE '2025-02-28' AND r.consumption_kwh <> CAST('NaN' AS DOUBLE PRECISION)
+'''
+columns = ["coverage"]
+rows = [
+  [57.14],
+]
+tolerance = { relative = 0.0, absolute = 0.1 }
+traps = ["energy.sensor_outage"]
+criteria = "Days with a valid reading over the 28 days; the 12 missing values are not readings."
+
+[[cases]]
+id = "I30"
+group = "intermediate"
+datasets = ["energy"]
+question = "In 2025, what was the average daily consumption of the offices on weekdays and on weekends?"
+documents = ["energy/kpi-definitions.md"]
+answer_type = "table"
+reference_sql = '''
+SELECT CASE WHEN EXTRACT(DOW FROM reading_date) IN (0, 6) THEN 'weekend' ELSE 'weekday' END AS day_type, ROUND(CAST(avg(consumption_kwh) AS NUMERIC(20, 8)), 2) AS average_kwh
+FROM energy.readings
+WHERE site_type = 'office' AND EXTRACT(YEAR FROM reading_date) = 2025
+GROUP BY CASE WHEN EXTRACT(DOW FROM reading_date) IN (0, 6) THEN 'weekend' ELSE 'weekday' END
+ORDER BY day_type
+'''
+columns = ["day_type", "average_kwh"]
+rows = [
+  ["weekday", 698.15],
+  ["weekend", 247.26],
+]
+criteria = "Saturday and Sunday are the weekend."

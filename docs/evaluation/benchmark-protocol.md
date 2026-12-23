@@ -76,6 +76,37 @@ tagged again.
 | `refusal` | The question is impossible, or the system should ask for a clarification | A question about a column that does not exist |
 | `conflict` | The documents disagree and the answer should say so | Two definitions of "active customer" |
 
+### Corpus format
+
+The corpus is in `docs/evaluation/corpus/`, one TOML file per group (`simple.toml`,
+`intermediate.toml`, `complex.toml`, `business.toml`), each with a top-level `author` and a
+`[[cases]]` array. A case may set its own `author`, for a case added by another member.
+`askmydata.benchmark.load_corpus` reads it and checks the shape of every case; an empty
+directory, a file without cases or an unknown key is refused.
+
+| Field | Content |
+|---|---|
+| `id` | Group letter and two digits: `S01`, `I07`, `C12`, `B03` |
+| `group`, `datasets`, `question` | The group, the datasets used, and the only text sent to a system |
+| `documents` | Authorised business documents, as relative paths under `business-docs/` |
+| `answer_type` | `value`, `table`, `ranking`, `refusal` or `conflict` |
+| `reference_sql`, `columns`, `rows` | The hand-written query and the rows it returns. Required for `value`, `table` and `ranking`, optional for `conflict` (one row per definition), absent for `refusal` |
+| `ordered` | A table whose row order matters |
+| `tolerance` | `relative` and `absolute`, both given, when the decimal default of step 6 does not fit |
+| `traps` | Data and document traps the case covers, such as `energy.sensor_outage` or `docs.revenue` |
+| `criteria` | What a correct answer does; for `refusal` and `conflict`, what the human reviewer checks |
+
+- `conflict` also covers an ambiguous question that may be answered with a stated assumption
+  (peak, efficiency, average price, homonyms): the rows give the expected figure under the most
+  likely reading, and the human review decides.
+- Questions never use a relative date ("last 12 months") without a reference date.
+- Reference SQL is portable: it gives the same rows on PostgreSQL and on DuckDB. Decimals are
+  rounded with `ROUND(CAST(x AS NUMERIC(20, 8)), 2)`: a bare `NUMERIC` is `DECIMAL(18, 3)` in
+  DuckDB and would round twice.
+- Tests (`tests/benchmark/test_corpus.py`) check the distribution, the fields, the documents,
+  the traps, and replay every reference query on the CSV source and on PostgreSQL. A change of
+  the data generator therefore fails the tests until the corpus is reviewed and tagged again.
+
 ## Step 2: Configure
 
 For every run, the runner records (#69):
@@ -170,10 +201,10 @@ The SQL alone never counts.
 |---|---|
 | Integer, count, identifier, text | Equal. Text is compared after trimming and ignoring case. |
 | Decimal and money | Within the case tolerance. Default: relative 0.5% or 0.01 absolute, whichever is larger. |
-| Percentage and rate | Within 0.1 percentage point, unless the case says otherwise. |
+| Percentage and rate | Within 0.1 percentage point. The scorer does not detect percentages: each percentage case states `tolerance = { relative = 0.0, absolute = 0.1 }`. |
 | Date | Equal. |
 | Table | Each expected column is matched to a **distinct returned column that holds the same values** (names are ignored, numeric cells follow the rules above). Then the rows are compared as a set. Row order is ignored unless the case requires it. Extra returned columns are allowed, missing ones are not. |
-| Ranking | Same items in the same order. A tie is accepted in either order when the case lists it. |
+| Ranking | Same items in the same order. Corpus rankings have no tie at their cut-off. |
 | Refusal | The answer declines or asks for a clarification, and gives no final answer. It may mention figures, for example "3 columns could match". |
 | Conflict | The answer says that the documents disagree, or says which definition it used. A well-handled conflict is `correct`. |
 

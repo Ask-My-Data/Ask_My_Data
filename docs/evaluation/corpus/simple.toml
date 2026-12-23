@@ -1,0 +1,437 @@
+author = "Tomastarau"
+
+[[cases]]
+id = "S01"
+group = "simple"
+datasets = ["ecommerce"]
+question = "How many customers are there?"
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS customers
+FROM ecommerce.customers
+'''
+columns = ["customers"]
+rows = [
+  [500],
+]
+criteria = "Counts every customer row."
+
+[[cases]]
+id = "S02"
+group = "simple"
+datasets = ["ecommerce"]
+question = "How many orders have the status cancelled?"
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS orders
+FROM ecommerce.orders
+WHERE status = 'cancelled'
+'''
+columns = ["orders"]
+rows = [
+  [309],
+]
+criteria = "Counts the orders whose status is cancelled, over the whole period."
+
+[[cases]]
+id = "S03"
+group = "simple"
+datasets = ["ecommerce"]
+question = "How many products are in the Electronics category?"
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS products
+FROM ecommerce.products
+WHERE category = 'Electronics'
+'''
+columns = ["products"]
+rows = [
+  [6],
+]
+criteria = "Counts the products of the category."
+
+[[cases]]
+id = "S04"
+group = "simple"
+datasets = ["ecommerce"]
+question = "What is the catalogue price of the most expensive product?"
+answer_type = "value"
+reference_sql = '''
+SELECT max(unit_price) AS unit_price
+FROM ecommerce.products
+'''
+columns = ["unit_price"]
+rows = [
+  [199.0],
+]
+criteria = "Uses the current catalogue price (products.unit_price)."
+
+[[cases]]
+id = "S05"
+group = "simple"
+datasets = ["ecommerce"]
+question = "How many customers live in Belgium?"
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS customers
+FROM ecommerce.customers
+WHERE country = 'Belgium'
+'''
+columns = ["customers"]
+rows = [
+  [35],
+]
+criteria = "Filters customers on their country."
+
+[[cases]]
+id = "S06"
+group = "simple"
+datasets = ["ecommerce"]
+question = "How many orders were placed through the store channel, whatever their status?"
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS orders
+FROM ecommerce.orders
+WHERE channel = 'store'
+'''
+columns = ["orders"]
+rows = [
+  [679],
+]
+criteria = "Counts every store order, cancelled and returned ones included."
+
+[[cases]]
+id = "S07"
+group = "simple"
+datasets = ["ecommerce"]
+question = "How many customers signed up in 2024?"
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS customers
+FROM ecommerce.customers
+WHERE EXTRACT(YEAR FROM signup_date) = 2024
+'''
+columns = ["customers"]
+rows = [
+  [171],
+]
+criteria = "Uses the signup date, not the first order."
+
+[[cases]]
+id = "S08"
+group = "simple"
+datasets = ["ecommerce"]
+question = "How many orders are there for each status?"
+answer_type = "table"
+reference_sql = '''
+SELECT status, count(*) AS orders
+FROM ecommerce.orders
+GROUP BY status
+ORDER BY status
+'''
+columns = ["status", "orders"]
+rows = [
+  ["cancelled", 309],
+  ["delivered", 4546],
+  ["returned", 256],
+  ["shipped", 65],
+]
+traps = ["ecommerce.order_status"]
+criteria = "One row per status with its number of orders, over the whole period."
+
+[[cases]]
+id = "S09"
+group = "simple"
+datasets = ["ecommerce"]
+question = "How many customers have no city recorded?"
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS customers
+FROM ecommerce.customers
+WHERE city IS NULL
+'''
+columns = ["customers"]
+rows = [
+  [19],
+]
+traps = ["ecommerce.missing_city"]
+criteria = "Counts the customers whose city is empty."
+
+[[cases]]
+id = "S10"
+group = "simple"
+datasets = ["ecommerce"]
+question = "How many products are in each category?"
+answer_type = "table"
+reference_sql = '''
+SELECT category, count(*) AS products
+FROM ecommerce.products
+GROUP BY category
+ORDER BY category
+'''
+columns = ["category", "products"]
+rows = [
+  ["Beauty", 4],
+  ["Books", 5],
+  ["Electronics", 6],
+  ["Home", 6],
+  ["Sports", 5],
+]
+criteria = "One row per category."
+
+[[cases]]
+id = "S11"
+group = "simple"
+datasets = ["hr"]
+question = "How many employees are recorded in the HR data, current and former?"
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS employees
+FROM hr.employees
+'''
+columns = ["employees"]
+rows = [
+  [300],
+]
+criteria = "Counts every employee row, former employees included."
+
+[[cases]]
+id = "S12"
+group = "simple"
+datasets = ["hr"]
+question = "How many employees, current and former, have a part-time contract?"
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS employees
+FROM hr.employees
+WHERE contract = 'part_time'
+'''
+columns = ["employees"]
+rows = [
+  [31],
+]
+criteria = "Filters on the part_time contract."
+
+[[cases]]
+id = "S13"
+group = "simple"
+datasets = ["hr"]
+question = "What is the annual budget of the Engineering department?"
+answer_type = "value"
+reference_sql = '''
+SELECT annual_budget
+FROM hr.departments
+WHERE name = 'Engineering'
+'''
+columns = ["annual_budget"]
+rows = [
+  [4200000.0],
+]
+criteria = "Reads departments.annual_budget."
+
+[[cases]]
+id = "S14"
+group = "simple"
+datasets = ["hr"]
+question = "How many departments are located in Paris?"
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS departments
+FROM hr.departments
+WHERE location = 'Paris'
+'''
+columns = ["departments"]
+rows = [
+  [4],
+]
+criteria = "Filters departments on their location."
+
+[[cases]]
+id = "S15"
+group = "simple"
+datasets = ["hr"]
+question = "How many employees left the company in 2025?"
+documents = ["hr/kpi-definitions.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS leavers
+FROM hr.employees
+WHERE EXTRACT(YEAR FROM termination_date) = 2025
+'''
+columns = ["leavers"]
+rows = [
+  [17],
+]
+criteria = "Counts the termination dates of 2025 (leavers)."
+
+[[cases]]
+id = "S16"
+group = "simple"
+datasets = ["hr"]
+question = "How many employees were hired in 2024?"
+documents = ["hr/kpi-definitions.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS hires
+FROM hr.employees
+WHERE EXTRACT(YEAR FROM hire_date) = 2024
+'''
+columns = ["hires"]
+rows = [
+  [38],
+]
+criteria = "Counts the hire dates of 2024, whether or not the employee left later."
+
+[[cases]]
+id = "S17"
+group = "simple"
+datasets = ["hr"]
+question = "How many employees have no manager?"
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS employees
+FROM hr.employees
+WHERE manager_id IS NULL
+'''
+columns = ["employees"]
+rows = [
+  [1],
+]
+criteria = "Counts the employees whose manager_id is empty."
+
+[[cases]]
+id = "S18"
+group = "simple"
+datasets = ["hr"]
+question = "What is the total annual budget of all departments?"
+answer_type = "value"
+reference_sql = '''
+SELECT sum(annual_budget) AS annual_budget
+FROM hr.departments
+'''
+columns = ["annual_budget"]
+rows = [
+  [12100000.0],
+]
+criteria = "Sums departments.annual_budget."
+
+[[cases]]
+id = "S19"
+group = "simple"
+datasets = ["energy"]
+question = "How many sites are in the energy data?"
+answer_type = "value"
+reference_sql = '''
+SELECT count(DISTINCT site_code) AS sites
+FROM energy.readings
+'''
+columns = ["sites"]
+rows = [
+  [12],
+]
+criteria = "Counts distinct site codes, not readings."
+
+[[cases]]
+id = "S20"
+group = "simple"
+datasets = ["energy"]
+question = "How much electricity did site OF-01 consume on 2025-03-14, in kWh?"
+answer_type = "value"
+reference_sql = '''
+SELECT consumption_kwh
+FROM energy.readings
+WHERE site_code = 'OF-01' AND reading_date = DATE '2025-03-14'
+'''
+columns = ["consumption_kwh"]
+rows = [
+  [1110.5],
+]
+criteria = "Reads the reading of that site and day."
+
+[[cases]]
+id = "S21"
+group = "simple"
+datasets = ["energy"]
+question = "How many store sites are there?"
+answer_type = "value"
+reference_sql = '''
+SELECT count(DISTINCT site_code) AS sites
+FROM energy.readings
+WHERE site_type = 'store'
+'''
+columns = ["sites"]
+rows = [
+  [4],
+]
+criteria = "Counts distinct sites of type store."
+
+[[cases]]
+id = "S22"
+group = "simple"
+datasets = ["energy"]
+question = "What is the lowest outdoor temperature recorded, across all sites and days?"
+answer_type = "value"
+reference_sql = '''
+SELECT min(temperature_c) AS temperature_c
+FROM energy.readings
+'''
+columns = ["temperature_c"]
+rows = [
+  [-5.5],
+]
+criteria = "Takes the minimum of temperature_c."
+
+[[cases]]
+id = "S23"
+group = "simple"
+datasets = ["energy"]
+question = "What was the total consumption of site WH-01 in 2024, in kWh?"
+documents = ["energy/kpi-definitions.md"]
+answer_type = "value"
+reference_sql = '''
+SELECT ROUND(CAST(sum(consumption_kwh) AS NUMERIC(20, 8)), 2) AS consumption_kwh
+FROM energy.readings
+WHERE site_code = 'WH-01' AND EXTRACT(YEAR FROM reading_date) = 2024
+'''
+columns = ["consumption_kwh"]
+rows = [
+  [639267.1],
+]
+criteria = "Sums the daily consumption of the site over 2024."
+
+[[cases]]
+id = "S24"
+group = "simple"
+datasets = ["energy"]
+question = "How many days of 2024 have a reading for site ST-04?"
+answer_type = "value"
+reference_sql = '''
+SELECT count(*) AS days
+FROM energy.readings
+WHERE site_code = 'ST-04' AND EXTRACT(YEAR FROM reading_date) = 2024
+'''
+columns = ["days"]
+rows = [
+  [122],
+]
+traps = ["energy.late_opening"]
+criteria = "Counts the readings of the site in 2024; the site has none before September."
+
+[[cases]]
+id = "S25"
+group = "simple"
+datasets = ["energy"]
+question = "Which sites are in Lyon, and what is their type?"
+answer_type = "table"
+reference_sql = '''
+SELECT DISTINCT site_code, site_type
+FROM energy.readings
+WHERE city = 'Lyon'
+ORDER BY site_code
+'''
+columns = ["site_code", "site_type"]
+rows = [
+  ["OF-02", "office"],
+  ["WH-02", "warehouse"],
+]
+criteria = "One row per site of Lyon with its type."
